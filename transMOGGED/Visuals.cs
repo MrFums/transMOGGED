@@ -218,10 +218,17 @@ namespace Transmogged
             if (equipment == null)
                 yield break;
 
+            var templates = new HashSet<string>();
             foreach (Item item in equipment.GetAllItems())
             {
-                if (!Looks.TryGetFor(profile.ProfileId, item.Id, out string templateId))
-                    continue;
+                if (Looks.TryGetFor(profile.ProfileId, item, out string templateId))
+                    templates.Add(templateId);
+            }
+            // what you loot into a slot with a look gets it during the raid
+            if (profile.ProfileId == Menu.MyId)
+                templates.UnionWith(Kept.Templates());
+            foreach (string templateId in templates)
+            {
                 ItemTemplate look = Rules.Template(templateId);
                 if (!Rules.HasModel(look))
                     continue;
@@ -317,7 +324,7 @@ namespace Transmogged
 
         private static void Preload()
         {
-            foreach (string templateId in Looks.OwnTemplates())
+            foreach (string templateId in Looks.OwnTemplates().Union(Kept.Templates()))
             {
                 ItemTemplate look = Rules.Template(templateId);
                 if (Rules.HasModel(look) && !Ready(look.Prefab))
@@ -432,7 +439,7 @@ namespace Transmogged
         {
             foreach (Item each in item.GetAllItems())
             {
-                if (ids == null ? Looks.TryGet(each.Id, out _) : ids.Contains(each.Id))
+                if (ids == null ? Looks.TryGet(each, out _) : ids.Contains(each.Id))
                     return true;
             }
             return false;

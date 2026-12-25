@@ -42,7 +42,7 @@ namespace Transmogged
     {
         public const string Guid = "com.fums.transmogged";
         public const string Name = "Fums-transMOGGED";
-        public const string Version = "1.1.1";
+        public const string Version = "1.2.0";
         private const string FikaGuid = "com.fika.core";
         private const string BeltSlotGuid = "com.trenchfoot.beltslot";
 
@@ -55,6 +55,7 @@ namespace Transmogged
         internal static ConfigEntry<IconMode> ItemIcons;
         internal static ConfigEntry<KeyboardShortcut> PeekKey;
         internal static ConfigEntry<LooksFollow> Follow;
+        internal static ConfigEntry<bool> OneMagazine;
         internal static ConfigEntry<bool> ExaminedOnly;
 
         private static readonly Dictionary<Kind, ConfigEntry<bool>> Kinds = new Dictionary<Kind, ConfigEntry<bool>>();
@@ -87,9 +88,13 @@ namespace Transmogged
                 new ConfigDescription("Hold this key in the inventory to see the other icon: the look when icons show the real item, "
                     + "or the real item when they show looks. Empty, so off, by default.", null, Order(74)));
             Follow = Config.Bind("1. General", "Looks follow", LooksFollow.Slot,
-                new ConfigDescription("Slot: a plain item put in an equipment slot or gun slot takes the look last used there, if it fits. "
+                new ConfigDescription("Slot: a plain item put in an equipment slot or gun slot shows the look last used there, if it fits, for as "
+                    + "long as it's in that slot. Works in raids too, so a helmet you loot takes your helmet's look. "
                     + "Item: a look stays on its one item, and replacements start plain. Either way, an item with its own look keeps it.",
                     null, Order(73)));
+            OneMagazine = Config.Bind("1. General", "One look for all magazines", true,
+                new ConfigDescription("A look you pick for a magazine goes on every magazine you carry or own that it fits, also ones you loot "
+                    + "in a raid. Off: each magazine has its own look.", null, Order(73)));
 
             ExaminedOnly = Config.Bind("1. General", "Examined items only", false,
                 new ConfigDescription("Only offer looks of items your character has examined. Looks you already picked stay on.",
@@ -132,6 +137,8 @@ namespace Transmogged
             ShowBadge.SettingChanged += (_, __) => Badges.Refresh();
             Style.SettingChanged += (_, __) => Card.MarkDirty();
             ItemIcons.SettingChanged += (_, __) => Badges.Refresh();
+            Follow.SettingChanged += (_, __) => Looks.Refresh();
+            OneMagazine.SettingChanged += (_, __) => Looks.Refresh();
 
             Looks.Load();
             Kept.Load();
@@ -190,7 +197,7 @@ namespace Transmogged
                 }
                 MethodInfo start = module.GetType("Transmogged.Fika.Module")?.GetMethod("Start", BindingFlags.Public | BindingFlags.Static)
                                    ?? throw new MissingMethodException("Transmogged.Fika.Module", "Start");
-                start.Invoke(null, new object[]
+                Sharing.Send = (Action<Dictionary<string, string>>)start.Invoke(null, new object[]
                 {
                     Logger, new Func<Item, Dictionary<string, string>>(Looks.OwnFor),
                     new Action<string, Dictionary<string, string>>(Looks.SetRemote), new Action(Looks.ClearRemote)
@@ -222,6 +229,7 @@ namespace Transmogged
             Visuals.Update();
             Badges.Tick();
             Kept.Tick();
+            Sharing.Tick();
             Card.Refresh();
         }
     }

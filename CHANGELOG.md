@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- Looks stay with the slot in raid now. Loot a better helmet, put it on, and it gets the look your old one had, if it fits. Same for rigs, armor, gun parts and so on. Take it off again and it looks like itself.
+- One look for all magazines. Pick it on one and every magazine it fits gets it, including ones you loot. If you'd rather do them one by one, turn off "One look for all magazines" in F12.
+- Fika: other players see it when your looks change mid raid.
+
 ## 1.1.1
 
 - Hidden gear stays hidden on AI teammates (PIT FireTeam) and other bots in raid. Before, it showed again as soon as they came into view.

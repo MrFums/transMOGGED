@@ -18,6 +18,20 @@ namespace Transmogged
 
         public static bool InRaid => Singleton<GameWorld>.Instantiated && !(Singleton<GameWorld>.Instance is HideoutGameWorld);
 
+        public static string MyId => Session?.Profile?.ProfileId;
+
+        // what your PMC wears right now; null in a raid you're in as a scav
+        public static Item Equipment
+        {
+            get
+            {
+                if (!InRaid)
+                    return Session?.Profile?.Inventory?.Equipment;
+                Player player = Singleton<GameWorld>.Instance.MainPlayer;
+                return player != null && player.ProfileId == MyId ? player.Profile?.Inventory?.Equipment : null;
+            }
+        }
+
         // the hideout's game world stays loaded after you leave it
         private static bool _inWorld;
 

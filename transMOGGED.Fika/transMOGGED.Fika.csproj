@@ -6,16 +6,16 @@
     <AssemblyName>transMOGGED.Fika</AssemblyName>
     <RootNamespace>Transmogged.Fika</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
     <!-- Don't put this PC's folder path into the built DLL. -->
     <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
 
-    <SPTPath Condition="'$(SPTPath)' == ''">E:\Games\SPT4.1-CLEAN</SPTPath>
+    <SPTPath Condition="'$(SPTPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\spt-path.txt').Trim())</SPTPath>
     <!-- any install that has Fika, it's only needed to build against -->
-    <FikaPath Condition="'$(FikaPath)' == ''">E:\Games\SPT4.1\BepInEx\plugins\Fika\Fika.Core.dll</FikaPath>
+    <FikaPath Condition="'$(FikaPath)' == ''">$(SPTPath)\BepInEx\plugins\Fika\Fika.Core.dll</FikaPath>
     <Managed>$(SPTPath)\EscapeFromTarkov_Data\Managed</Managed>
     <BepInExCore>$(SPTPath)\BepInEx\core</BepInExCore>
   </PropertyGroup>

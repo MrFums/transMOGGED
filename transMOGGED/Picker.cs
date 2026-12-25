@@ -320,7 +320,7 @@ namespace Transmogged
                     : pending == null
                     ? "ITS OWN LOOK   <color=#6E706E>Only the look changes. Stats, weight and everything else stay the real item's.</color>"
                     : Rules.Fits(_item, pending)
-                        ? $"LOOKS LIKE  <color=#C5C3B2>{Rules.Name(pending).ToUpperInvariant()}</color>"
+                        ? $"LOOKS LIKE  <color=#C5C3B2>{Rules.Name(pending).ToUpperInvariant()}</color>" + Where(_item)
                         : $"<color=#C5C3B2>{Rules.Name(pending).ToUpperInvariant()}</color>  DOESN'T FIT WHERE IT IS NOW, SO ITS OWN LOOK SHOWS";
             if (_apply != null)
             {
@@ -331,6 +331,14 @@ namespace Transmogged
             }
             foreach (Tile tile in _tiles)
                 Paint(tile, false);
+        }
+
+        // what else the pick changes
+        internal static string Where(Item item)
+        {
+            if (Plugin.OneMagazine.Value && Rules.KindOf(item) == Kind.Magazine)
+                return "   <color=#6E706E>On every magazine it fits.</color>";
+            return "";
         }
 
         private void Filter(string text)

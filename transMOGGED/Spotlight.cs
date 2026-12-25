@@ -367,7 +367,7 @@ namespace Transmogged
                 : current == null
                 ? "Its own look."
                 : Rules.Fits(_item, current)
-                    ? $"Looks like: {Rules.Name(current)}"
+                    ? $"Looks like: {Rules.Name(current)}" + (Plugin.OneMagazine.Value && Rules.KindOf(_item) == Kind.Magazine ? ". On every magazine it fits." : "")
                     : $"Picked look {Rules.Name(current)} doesn't fit where it is now, so its own look shows.", _note);
             GUILayout.Label("Only the look changes. Stats, weight and everything else stay the real item's.", _note);
 

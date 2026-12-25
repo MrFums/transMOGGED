@@ -27,6 +27,8 @@ To update, extract over the old one. To remove, delete `BepInEx\plugins\transMOG
 - **Hide** takes gear off your character. It still works.
 - Hover the violet tag to see the look.
 - Set **Swap icons key** in F12, then hold it in the inventory to swap the icons.
+- Looks stay with the slot. Swap your helmet or rig mid raid and the new one gets the look the old one had, as long as it fits.
+- Pick a look for one magazine and every magazine it fits gets it.
 - Helmet parts (NVGs, mounts, ear chops, face shields) can be transmogged or hidden on their own. Protection and vision stay the real item's.
 
 Scopes, lights and the gun itself can't be changed. Suppressors only look like suppressors. Magazines only look like magazines of the same size and caliber.
@@ -45,7 +47,8 @@ Press **F12** in game.
 | Menu style | Integrated matches the game. Spotlight is the bigger violet style. |
 | Inventory icons | Show the real item or the look. |
 | Swap icons key | Hold it in the inventory to see the other icon. Off until you set a key. |
-| Looks follow | Slot means a plain item in that slot takes the look. Item means a look stays on its one item. |
+| Looks follow | Slot means whatever you put in that slot shows its look, in raid too. Item means a look stays on its one item. |
+| One look for all magazines | One pick covers every magazine it fits. Turn it off to do them one by one. |
 | Examined items only | Only offers looks of items you've examined. |
 
 Each type of gun part and gear can be turned off if you don't want it. Barrels are off by default, as they move the muzzle.
