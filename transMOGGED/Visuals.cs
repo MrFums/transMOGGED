@@ -11,6 +11,7 @@ using EFT.AssetsManager;
 using EFT.InventoryLogic;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace Transmogged
@@ -22,12 +23,21 @@ namespace Transmogged
         private static readonly HashSet<string> Loading = new HashSet<string>();
         private static readonly Dictionary<string, float> FailedUntil = new Dictionary<string, float>();
         private static readonly List<DependencyGraph<IEasyBundle>.Token> Held = new List<DependencyGraph<IEasyBundle>.Token>();
-        private static readonly Dictionary<WeaponPreview, Item> Previews = new Dictionary<WeaponPreview, Item>();
+        // by address: the game hands out a new wrapper for the same window every time
+        private static readonly Dictionary<IntPtr, KeyValuePair<WeaponPreview, Item>> Previews = new Dictionary<IntPtr, KeyValuePair<WeaponPreview, Item>>();
+        private static readonly List<Load> Loads = new List<Load>();
         private static readonly Queue<ResourceKey> Wanted = new Queue<ResourceKey>();
         private static readonly HashSet<string> Dirty = new HashSet<string>();
-        private static readonly HashSet<GameObject> HiddenModels = new HashSet<GameObject>();
+        private static readonly Dictionary<int, GameObject> HiddenModels = new Dictionary<int, GameObject>();
         private static bool _refreshAll;
         private static float _nextPreload;
+
+        private sealed class Load
+        {
+            public string Path;
+            public Il2CppSystem.Threading.Tasks.Task Task;
+            public DependencyGraph<IEasyBundle>.Token Token;
+        }
 
         public static void Apply(Harmony harmony)
         {
@@ -58,8 +68,11 @@ namespace Transmogged
                     postfix: new HarmonyMethod(typeof(Visuals), nameof(HidePostfix)) { priority = Priority.Last });
                 harmony.Patch(AccessTools.Method(typeof(PlayerBody.SlotView), nameof(PlayerBody.SlotView.DestroyCurrentModel)),
                     prefix: new HarmonyMethod(typeof(Visuals), nameof(UnhidePrefix)));
-                harmony.Patch(AccessTools.Method(typeof(AssetPoolObject), nameof(AssetPoolObject.ReturnToPool), new[] { typeof(AssetPoolObject) }),
-                    prefix: new HarmonyMethod(typeof(Visuals), nameof(PoolPrefix)));
+                foreach (MethodInfo pool in AccessTools.GetDeclaredMethods(typeof(AssetPoolObject)))
+                {
+                    if (pool.Name == nameof(AssetPoolObject.ReturnToPool) && pool.GetParameters().FirstOrDefault()?.ParameterType == typeof(AssetPoolObject))
+                        harmony.Patch(pool, prefix: new HarmonyMethod(typeof(Visuals), nameof(PoolPrefix)));
+                }
             });
 
             // bots, and other players in Fika, are culled: their renderers are turned off out of view and on again in it.
@@ -69,7 +82,7 @@ namespace Transmogged
                     postfix: new HarmonyMethod(typeof(Visuals), nameof(CullingPostfix))));
 
             // Fika culls bodies on its own. Found by name: a Fika type in this assembly breaks WTT's GetTypes()
-            Type corpseCulling = AccessTools.TypeByName("Fika.Core.Main.ObservedClasses.ObservedCorpseCulling");
+            Type corpseCulling = Il2Cpp.FindType("Fika.Core", "Fika.Core.Main.ObservedClasses.ObservedCorpseCulling");
             if (corpseCulling != null)
             {
                 Plugin.Try("hook Fika's body culling, hidden gear on bodies shows when they come into view", () =>
@@ -116,7 +129,7 @@ namespace Transmogged
                 return false;
             }
             // gear with mods on borrows their bones from the real model, so that has to be loaded too
-            if (Rules.IsGear(Rules.KindOf(item)) && Rules.HasMods(item) && !BundleLoaded(item.Template.Prefab?.path))
+            if (Rules.IsGear(Rules.KindOf(item)) && Rules.HasMods(item) && !BundleLoaded(Rules.PathOf(item.Template)))
             {
                 if (Rules.HasModel(item.Template))
                     Want(item.Template.Prefab);
@@ -128,25 +141,38 @@ namespace Transmogged
 
         private static void HidePostfix(PlayerBody.SlotView __instance, GameObject model)
         {
-            if (Plugin.Enabled.Value && model != null)
-                HideIn(__instance, model, unpaint: true);
+            try
+            {
+                if (Plugin.Enabled.Value && model != null)
+                    HideIn(__instance, model, unpaint: true);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't hide worn gear: {e.Message}");
+            }
         }
 
         // culling turns every renderer of a bot's or another player's body back on when it comes into view, so the
         // hidden gear is hidden again after it
         private static void CullingPostfix(OfflinePlayerCulling __instance) => HideAgain(__instance?._player?.PlayerBody);
 
-        private static void CorpseCullingPostfix(object ____observedPlayer) => HideAgain((____observedPlayer as Player)?.PlayerBody);
+        private static void CorpseCullingPostfix(object __instance)
+        {
+            _corpse ??= AccessTools.Field(__instance.GetType(), "_observedPlayer");
+            HideAgain((_corpse?.GetValue(__instance) as Player)?.PlayerBody);
+        }
+
+        private static FieldInfo _corpse;
 
         private static void HideAgain(PlayerBody body)
         {
             try
             {
-                if (!Plugin.Enabled.Value || body?.SlotViews == null)
+                if (!Plugin.Enabled.Value || body == null)
                     return;
-                foreach (PlayerBody.SlotView view in body.SlotViews.GetValuesEnumerator())
+                foreach (PlayerBody.SlotView view in Views(body))
                 {
-                    if (view?.Model != null)
+                    if (view.Model != null)
                         HideIn(view, view.Model, unpaint: false);
                 }
             }
@@ -154,6 +180,20 @@ namespace Transmogged
             {
                 Plugin.Log.LogWarning($"Couldn't hide gear again after culling: {e.Message}");
             }
+        }
+
+        private static List<PlayerBody.SlotView> Views(PlayerBody body)
+        {
+            var views = new List<PlayerBody.SlotView>();
+            var all = body.SlotViews;
+            int count = all?.Count ?? 0;
+            for (int i = 0; i < count; i++)
+            {
+                PlayerBody.SlotView view = all.GetByIndex(i);
+                if (view != null)
+                    views.Add(view);
+            }
+            return views;
         }
 
         private static void HideIn(PlayerBody.SlotView slotView, GameObject model, bool unpaint)
@@ -169,6 +209,8 @@ namespace Transmogged
             ContainerCollectionView view = model.GetComponent<AssetPoolObject>()?.ContainerCollectionView;
             if (view == null)
                 return;
+            if (view.ContainerBones == null)
+                return;
             foreach (ContainerCollectionView.SlotView slot in view.ContainerBones.Values)
             {
                 if (slot?.ItemView != null && slot.Item != null && Looks.IsHidden(slot.Item))
@@ -179,25 +221,44 @@ namespace Transmogged
         private static void Hide(GameObject model)
         {
             if (HiddenModels.Count > 256)
-                HiddenModels.RemoveWhere(m => m == null);
-            HiddenModels.Add(model);
+            {
+                foreach (int gone in HiddenModels.Where(m => m.Value == null).Select(m => m.Key).ToList())
+                    HiddenModels.Remove(gone);
+            }
+            HiddenModels[model.GetInstanceID()] = model;
             SetRendering(model, false);
         }
 
         // a mod's model goes back to the pool on its own, and the next item to use it must show
-        private static void PoolPrefix(AssetPoolObject assetPoolObject)
+        private static void PoolPrefix(AssetPoolObject __0)
         {
-            if (HiddenModels.Count > 0 && assetPoolObject != null && HiddenModels.Remove(assetPoolObject.gameObject))
-                SetRendering(assetPoolObject.gameObject, true);
+            try
+            {
+                if (HiddenModels.Count > 0 && __0 != null && HiddenModels.Remove(__0.gameObject.GetInstanceID()))
+                    SetRendering(__0.gameObject, true);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't show a model again: {e.Message}");
+            }
         }
 
         // models go back to a pool and get reused
         private static void UnhidePrefix(PlayerBody.SlotView __instance)
         {
-            if (__instance.Model == null)
-                return;
-            HiddenModels.Remove(__instance.Model);
-            SetRendering(__instance.Model, true);
+            try
+            {
+                GameObject model = __instance.Model;
+                if (model == null || HiddenModels.Count == 0)
+                    return;
+                // its mods may be hidden without it
+                HiddenModels.Remove(model.GetInstanceID());
+                SetRendering(model, true);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't show a model again: {e.Message}");
+            }
         }
 
         private static void SetRendering(GameObject model, bool on)
@@ -206,28 +267,52 @@ namespace Transmogged
                 renderer.forceRenderingOff = !on;
         }
 
-        private static void PrefabPathsPostfix(Profile __instance, ref IEnumerable<ResourceKey> __result)
+        private static void PrefabPathsPostfix(Profile __instance, ref Il2CppSystem.Collections.Generic.IEnumerable<ResourceKey> __result)
         {
-            if (Plugin.Enabled.Value && __result != null)
-                __result = __result.Concat(LookResources(__instance));
+            try
+            {
+                if (!Plugin.Enabled.Value || __result == null)
+                    return;
+                List<ResourceKey> looks = LookResources(__instance);
+                if (looks.Count == 0)
+                    return;
+                var all = new Il2CppSystem.Collections.Generic.List<ResourceKey>();
+                foreach (ResourceKey key in Il2Cpp.Items(__result))
+                    all.Add(key);
+                foreach (ResourceKey key in looks)
+                    all.Add(key);
+                __result = all.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ResourceKey>>();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't load looks with the raid, they load during it: {e.Message}");
+            }
         }
 
-        private static IEnumerable<ResourceKey> LookResources(Profile profile)
+        private static List<ResourceKey> LookResources(Profile profile)
         {
+            var keys = new List<ResourceKey>();
             Item equipment = profile?.Inventory?.Equipment;
             if (equipment == null)
-                yield break;
+                return keys;
 
-            foreach (Item item in equipment.GetAllItems())
+            string id = profile.ProfileId;
+            var templates = new HashSet<string>();
+            foreach (Item item in Il2Cpp.AllItems(equipment))
             {
-                if (!Looks.TryGetFor(profile.ProfileId, item.Id, out string templateId))
-                    continue;
-                ItemTemplate look = Rules.Template(templateId);
-                if (!Rules.HasModel(look))
-                    continue;
-                foreach (ResourceKey key in look.AllResources)
-                    yield return key;
+                if (Looks.TryGetFor(id, item, out string templateId))
+                    templates.Add(templateId);
             }
+            // what you loot into a slot with a look gets it during the raid
+            if (id == Menu.MyId)
+                templates.UnionWith(Kept.Templates());
+            foreach (string templateId in templates)
+            {
+                ItemTemplate look = Rules.Template(templateId);
+                if (Rules.HasModel(look))
+                    keys.AddRange(Il2Cpp.Items(look.AllResources));
+            }
+            return keys;
         }
 
         private static void VisualStatePostfix(Profile __instance, bool firstLevelItemsOnly, PlayerVisualRepresentation __result)
@@ -249,10 +334,10 @@ namespace Transmogged
             {
                 Item original = __instance?.OriginalInventory?.Inventory?.Equipment;
                 Item copy = __instance?.ShootingRangeInventory?.Inventory?.Equipment;
-                if (original == null || copy == null || original == copy)
+                if (original == null || copy == null || Il2Cpp.Same(original, copy))
                     return;
                 Looks.Link(original, copy);
-                foreach (Item item in copy.GetAllItems())
+                foreach (Item item in Il2Cpp.AllItems(copy))
                     Dirty.Add(item.Id);
             }
             catch (Exception e)
@@ -266,9 +351,9 @@ namespace Transmogged
             if (__instance == null)
                 return;
             if (item == null)
-                Previews.Remove(__instance);
+                Previews.Remove(__instance.Pointer);
             else
-                Previews[__instance] = item;
+                Previews[__instance.Pointer] = new KeyValuePair<WeaponPreview, Item>(__instance, item);
         }
 
         public static bool Ready(ResourceKey key)
@@ -279,7 +364,7 @@ namespace Transmogged
             ObjectsFactory.Pools pools = Singleton<ObjectsFactory>.Instance.GetPools(ObjectsFactory.PoolsCategory.Raid);
             if (pools != null && pools.PoolsDictionary.TryGetValue(key, out ObjectsFactory.Pools.AssetPoolData data) && data?.Source != null)
             {
-                var task = data.Source.Task;
+                Il2CppSystem.Threading.Tasks.Task task = data.Source.Task;
                 if (!task.IsCompleted)
                     return false;
                 if (!task.IsFaulted && !task.IsCanceled)
@@ -295,16 +380,17 @@ namespace Transmogged
             var nodes = Singleton<IEasyAssets>.Instance.System?.Nodes;
             if (nodes == null || !nodes.TryGetValue(path, out Node<IEasyBundle> node))
                 return false;
-            return Loaded(node, new HashSet<Node<IEasyBundle>>());
+            return Loaded(node, new HashSet<IntPtr>());
         }
 
-        private static bool Loaded(Node<IEasyBundle> node, HashSet<Node<IEasyBundle>> seen)
+        private static bool Loaded(Node<IEasyBundle> node, HashSet<IntPtr> seen)
         {
-            if (node == null || !seen.Add(node))
+            if (node == null || !seen.Add(node.Pointer))
                 return true;
             if (node.Data?.LoadState?.Value != ELoadState.Loaded)
                 return false;
-            return node.Dependencies == null || node.Dependencies.All(d => Loaded(d, seen));
+            Il2CppReferenceArray<Node<IEasyBundle>> dependencies = node.Dependencies;
+            return dependencies == null || dependencies.All(d => Loaded(d, seen));
         }
 
         public static void Want(ResourceKey key)
@@ -317,7 +403,7 @@ namespace Transmogged
 
         private static void Preload()
         {
-            foreach (string templateId in Looks.OwnTemplates())
+            foreach (string templateId in Looks.OwnTemplates().Union(Kept.Templates()))
             {
                 ItemTemplate look = Rules.Template(templateId);
                 if (Rules.HasModel(look) && !Ready(look.Prefab))
@@ -335,7 +421,9 @@ namespace Transmogged
             }
 
             while (Wanted.Count > 0)
-                LoadLook(Wanted.Dequeue());
+                Start(Wanted.Dequeue());
+            for (int i = Loads.Count - 1; i >= 0; i--)
+                Check(i);
 
             if (_refreshAll || Dirty.Count > 0)
             {
@@ -347,34 +435,64 @@ namespace Transmogged
             }
         }
 
-        private static async void LoadLook(ResourceKey key)
+        private static void Start(ResourceKey key)
         {
+            var load = new Load { Path = key.path };
             try
             {
                 ObjectsFactory factory = Singleton<ObjectsFactory>.Instance;
                 if (factory.GetPools(ObjectsFactory.PoolsCategory.Raid) != null)
                 {
-                    await factory.LoadBundlesAndCreatePools(ObjectsFactory.PoolsCategory.Raid,
-                        ObjectsFactory.AssemblyType.Local, new[] { key }, JobYieldPriority.General);
+                    var keys = new Il2CppSystem.Collections.Generic.List<ResourceKey>();
+                    keys.Add(key);
+                    load.Task = factory.LoadBundlesAndCreatePools(ObjectsFactory.PoolsCategory.Raid, ObjectsFactory.AssemblyType.Local,
+                        keys.Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(), JobYieldPriority.General);
                 }
                 else
                 {
                     // no pools yet, the game builds straight from the bundle
-                    var token = Singleton<IEasyAssets>.Instance.System.Retain(new[] { key.path }, null);
-                    await EasyAssetsExtensions.LoadBundles(token);
-                    Held.Add(token);
+                    load.Token = EasyAssetsExtensions.Retain(Singleton<IEasyAssets>.Instance, load.Path, null, null);
+                    load.Task = EasyAssetsExtensions.LoadBundles(load.Token);
                 }
+                Loads.Add(load);
             }
             catch (Exception e)
             {
-                FailedUntil[key.path] = Time.realtimeSinceStartup + RetryAfter;
-                Plugin.Log.LogWarning($"Couldn't load the model {key.path}, items using it keep their real look for now: {e.Message}");
+                Failed(load, e.Message);
             }
-            finally
+        }
+
+        // a game Task finishes on the game's side, so it's looked at once a frame
+        private static void Check(int index)
+        {
+            Load load = Loads[index];
+            try
             {
-                Loading.Remove(key.path);
+                if (load.Task != null && !load.Task.IsCompleted)
+                    return;
+                Loads.RemoveAt(index);
+                if (load.Task != null && (load.Task.IsFaulted || load.Task.IsCanceled))
+                {
+                    Failed(load, load.Task.Exception?.InnerException?.Message ?? "the game couldn't load it");
+                    return;
+                }
+                if (load.Token != null)
+                    Held.Add(load.Token);
+                Loading.Remove(load.Path);
+                _refreshAll = true;
             }
-            _refreshAll = true;
+            catch (Exception e)
+            {
+                Loads.Remove(load);
+                Failed(load, e.Message);
+            }
+        }
+
+        private static void Failed(Load load, string why)
+        {
+            Loading.Remove(load.Path);
+            FailedUntil[load.Path] = Time.realtimeSinceStartup + RetryAfter;
+            Plugin.Log.LogWarning($"Couldn't load the model {load.Path}, items using it keep their real look for now: {why}");
         }
 
         public static void RefreshAll() => _refreshAll = true;
@@ -384,11 +502,11 @@ namespace Transmogged
             int rebuilt = 0;
             foreach (PlayerBody body in UnityEngine.Object.FindObjectsOfType<PlayerBody>())
             {
-                if (body?.SlotViews == null)
+                if (body == null)
                     continue;
-                foreach (PlayerBody.SlotView view in body.SlotViews.GetValuesEnumerator())
+                foreach (PlayerBody.SlotView view in Views(body))
                 {
-                    Item item = view?._item;
+                    Item item = view._item;
                     if (item == null || !Touches(item, ids))
                         continue;
                     try
@@ -399,23 +517,25 @@ namespace Transmogged
                     }
                     catch (Exception e)
                     {
-                        Plugin.Log.LogWarning($"Couldn't rebuild the model of {item.TemplateId}: {e.Message}");
+                        Plugin.Log.LogWarning($"Couldn't rebuild the model of {item.StringTemplateId}: {e.Message}");
                     }
                 }
             }
 
-            foreach (KeyValuePair<WeaponPreview, Item> preview in Previews.ToList())
+            foreach (KeyValuePair<IntPtr, KeyValuePair<WeaponPreview, Item>> entry in Previews.ToList())
             {
-                if (preview.Key == null)
+                WeaponPreview preview = entry.Value.Key;
+                Item item = entry.Value.Value;
+                if (preview == null)
                 {
-                    Previews.Remove(preview.Key);
+                    Previews.Remove(entry.Key);
                     continue;
                 }
-                if (!preview.Key.isActiveAndEnabled || !Touches(preview.Value, ids))
+                if (!preview.isActiveAndEnabled || !Touches(item, ids))
                     continue;
                 try
                 {
-                    preview.Key.SetupItemPreview(preview.Value);
+                    preview.SetupItemPreview(item);
                     rebuilt++;
                 }
                 catch (Exception e)
@@ -430,9 +550,9 @@ namespace Transmogged
 
         private static bool Touches(Item item, HashSet<string> ids)
         {
-            foreach (Item each in item.GetAllItems())
+            foreach (Item each in Il2Cpp.SlotItems(item))
             {
-                if (ids == null ? Looks.TryGet(each.Id, out _) : ids.Contains(each.Id))
+                if (ids == null ? Looks.TryGet(each, out _) : ids.Contains(each.Id))
                     return true;
             }
             return false;

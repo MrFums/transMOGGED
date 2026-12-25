@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Works on SPT 5.0. The 4.1 version won't load there and this one won't load on 4.1.
+- The picker has "Apply to": this item, or this slot. A slot's look goes on whatever you put in it, in raid too. Loot a better helmet, put it on, and it gets the look if it fits. Take it off again and it looks like itself. This replaces "Looks follow" in F12.
+- For magazines it's this item or all magazines. All means every magazine the look fits, including ones you loot.
+- The picker only offers looks of items you've examined, the rest are silhouettes. Press "Show all" to see and use those too.
+- Esc closes the picker and leaves the inventory open.
+- New mark on transmogged items. It's a violet outline now, or violet corners when the look comes from the slot. The old tag covered the top left corner.
+- Fika: other players see it when your looks change mid raid.
+
 ## 1.1.1
 
 - Hidden gear stays hidden on AI teammates (PIT FireTeam) and other bots in raid. Before, it showed again as soon as they came into view.

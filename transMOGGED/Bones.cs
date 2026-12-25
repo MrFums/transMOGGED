@@ -24,7 +24,9 @@ namespace Transmogged
         private static readonly HashSet<string> Warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // slots of the item being put together whose mod goes on a bone of its own; AttachMods picks the bones right
         // after AssembleMods starts, before anything else is assembled
-        private static readonly Dictionary<IContainer, Transform> Redirects = new Dictionary<IContainer, Transform>();
+        private static readonly Dictionary<IntPtr, Transform> Redirects = new Dictionary<IntPtr, Transform>();
+        // models are pooled: a bone added for one item may be reused by another
+        private static readonly HashSet<int> Borrowed = new HashSet<int>();
 
         public static void Apply(Harmony harmony)
         {
@@ -40,16 +42,15 @@ namespace Transmogged
             try
             {
                 // only looks: a real model without a bone for a mod stays as the game leaves it
-                if (!(collection is CompoundItem item) || itemGameObject == null || !Plugin.Enabled.Value
-                    || !Looks.TryGet(item, out _) || !Rules.IsGear(Rules.KindOf(item)) || !Visuals.Current(item, out ItemTemplate look))
+                CompoundItem item = Plugin.Enabled.Value && itemGameObject != null ? collection?.TryCast<CompoundItem>() : null;
+                if (item == null || !Looks.TryGet(item, out _) || !Rules.IsGear(Rules.KindOf(item)) || !Visuals.Current(item, out ItemTemplate look))
                     return;
 
                 Transform root = itemGameObject.transform;
                 foreach (Slot slot in Rules.FilledSlots(item))
                 {
                     Transform bone = TransformTools.FindTransformRecursive(root, slot.ID, ignoreCase: true);
-                    // models are pooled: a bone added for one item may be reused by another
-                    if (bone != null && bone.GetComponent<BorrowedBone>() == null)
+                    if (bone != null && !Borrowed.Contains(bone.GetInstanceID()))
                     {
                         // the look's own bone, made for what the look's slot takes
                         if (Rules.LookTakes(look, slot.ID, slot.ContainedItem))
@@ -59,20 +60,16 @@ namespace Transmogged
                         bone = root.Find(name);
                         if (bone == null)
                         {
-                            bone = new GameObject(name).transform;
-                            bone.gameObject.AddComponent<BorrowedBone>();
-                            bone.SetParent(root, false);
+                            bone = Borrow(name, root);
                         }
-                        Redirects[slot] = bone;
-                        if (Warned.Add(look._id + "|" + slot.ID + "|" + slot.ContainedItem.TemplateId))
-                            Plugin.Log.LogInfo($"The look {look._id} has a {slot.ID} bone for its own mods, so {slot.ContainedItem.TemplateId} goes where the real model has it.");
+                        Redirects[slot.Pointer] = bone;
+                        if (Warned.Add(look.StringId + "|" + slot.ID + "|" + slot.ContainedItem.StringTemplateId))
+                            Plugin.Log.LogInfo($"The look {look.StringId} has a {slot.ID} bone for its own mods, so {slot.ContainedItem.StringTemplateId} goes where the real model has it.");
                     }
 
                     if (bone == null)
                     {
-                        bone = new GameObject(slot.ID).transform;
-                        bone.gameObject.AddComponent<BorrowedBone>();
-                        bone.SetParent(root, false);
+                        bone = Borrow(slot.ID, root);
                     }
                     Pose pose = RealPose(item.Template.Prefab, slot.ID);
                     bone.localPosition = pose.position;
@@ -82,18 +79,25 @@ namespace Transmogged
             }
             catch (Exception e)
             {
-                Plugin.Log.LogWarning($"Couldn't add the mod bones to the look of {(collection as Item)?.TemplateId}: {e.Message}");
+                Plugin.Log.LogWarning($"Couldn't add the mod bones to the look of {collection?.StringTemplateId}: {e.Message}");
             }
         }
 
         // hands the game the look's bone of its own for a mod the look's slot can't take
         private static void AddBonePrefix(IContainer container, ref Transform bone)
         {
-            if (Redirects.Count == 0 || container == null || !Redirects.TryGetValue(container, out Transform own))
+            if (Redirects.Count == 0 || container == null || !Redirects.Remove(container.Pointer, out Transform own))
                 return;
-            Redirects.Remove(container);
             if (own != null)
                 bone = own;
+        }
+
+        private static Transform Borrow(string name, Transform root)
+        {
+            Transform bone = new GameObject(name).transform;
+            bone.SetParent(root, false);
+            Borrowed.Add(bone.GetInstanceID());
+            return bone;
         }
 
         // where the bone sits on the real model; the real model is loaded first (see Visuals.Current)
@@ -107,7 +111,7 @@ namespace Transmogged
             bool found = false;
             if (real != null && Visuals.BundleLoaded(real.path))
             {
-                GameObject asset = Singleton<IEasyAssets>.Instance.GetAsset<GameObject>(real);
+                GameObject asset = EasyAssetsExtensions.GetAsset<GameObject>(Singleton<IEasyAssets>.Instance, real.path, null);
                 Transform bone = asset != null ? TransformTools.FindTransformRecursive(asset.transform, slotId, ignoreCase: true) : null;
                 if (bone != null)
                 {
@@ -123,9 +127,5 @@ namespace Transmogged
                 Plugin.Log.LogWarning($"No {slotId} bone on the real model {real?.path}, so the mod sits at the middle of the look.");
             return pose;
         }
-    }
-
-    internal sealed class BorrowedBone : MonoBehaviour
-    {
     }
 }

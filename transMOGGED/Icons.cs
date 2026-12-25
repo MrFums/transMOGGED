@@ -28,7 +28,8 @@ namespace Transmogged
         {
             harmony.Patch(AccessTools.Method(typeof(ItemViewFactory), nameof(ItemViewFactory.LoadItemIcon)),
                 prefix: new HarmonyMethod(typeof(Icons), nameof(LoadPrefix)));
-            harmony.Patch(AccessTools.Method(typeof(ItemExtensions), nameof(ItemExtensions.CloneVisibleItem)).MakeGenericMethod(typeof(Item)),
+            // CloneVisibleItem itself is inlined into its callers on SPT 5.0
+            harmony.Patch(AccessTools.Method(typeof(ItemExtensions), nameof(ItemExtensions.CloneItemInternal)).MakeGenericMethod(typeof(Item)),
                 postfix: new HarmonyMethod(typeof(Icons), nameof(ClonePostfix)));
         }
 
@@ -66,12 +67,12 @@ namespace Transmogged
 
         private static Item Dummy(ItemTemplate look)
         {
-            string id = look._id.ToString();
+            string id = Rules.IdOf(look);
             if (Dummies.TryGetValue(id, out Item item))
                 return item;
             try
             {
-                item = Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(false), id, null);
+                item = Singleton<ItemFactory>.Instance.CreateItem(MongoID.Generate(false).ToString(), id, null);
             }
             catch (Exception e)
             {
@@ -95,7 +96,7 @@ namespace Transmogged
             }
             catch (Exception e)
             {
-                Plugin.Log.LogWarning($"Couldn't draw the look icon of {item?.TemplateId}: {e.Message}");
+                Plugin.Log.LogWarning($"Couldn't draw the look icon of {item?.StringTemplateId}: {e.Message}");
                 return true;
             }
         }
@@ -121,13 +122,13 @@ namespace Transmogged
             if (creator.TryGetCachedIcon(hash, out ItemIcon cached) && (inRaid || !cached.IsGeneratedInRaid))
                 return cached;
 
-            var icon = new ItemIcon(hash) { IsGeneratedInRaid = inRaid };
+            var icon = new ItemIcon(hash, inRaid);
             IntVec2 size = ItemViewFactory.GetCellPixelSize(item.CalculateCellSize());
             _rendering = item;
             try
             {
                 if (!Camo.FillIcon(creator, icon, item, size))
-                    creator.FillIconWithNewSpriteAsync(icon, item, size, false, true).HandleExceptions();
+                    creator.FillIconWithNewSpriteAsync(icon, item, size, false, true);
             }
             finally
             {
@@ -142,7 +143,7 @@ namespace Transmogged
             {
                 int hash = IconsHash.GetItemHash(item) ^ Salt;
                 foreach (KeyValuePair<Item, ItemTemplate> pair in looked)
-                    hash += pair.Key.TemplateId.GetHashCode() * 397 ^ pair.Value._id.GetHashCode();
+                    hash += Rules.Hash(pair.Key.StringTemplateId) * 397 ^ Rules.Hash(Rules.IdOf(pair.Value));
                 return hash;
             }
         }
@@ -150,30 +151,84 @@ namespace Transmogged
         // the clone happens synchronously inside the Fill call
         private static void ClonePostfix(Item originalItem, Item __result)
         {
-            if (_rendering != null && ReferenceEquals(_rendering, originalItem))
-                Looks.Link(originalItem, __result);
+            try
+            {
+                if (_rendering != null && Il2Cpp.Same(_rendering, originalItem))
+                    Looks.Link(originalItem, __result);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't put the looks on an icon: {e.Message}");
+            }
         }
     }
 
-    internal class IconBinder : MonoBehaviour
+    // puts an icon in its picture once the game has drawn it
+    internal static class IconBinder
     {
-        private Image _image;
-        private ItemIcon _icon;
+        private const float CheckAgain = 0.5f;
 
-        public void Bind(Image image, ItemIcon icon)
+        private sealed class Bound
         {
-            _image = image;
-            _icon = icon;
-            Update();
+            public Image Image;
+            public ItemIcon Icon;
+            public Color Color;
+            public bool Shown;
         }
 
-        private void Update()
+        private static readonly Dictionary<int, Bound> All = new Dictionary<int, Bound>();
+        private static float _next;
+
+        public static void Bind(Image image, ItemIcon icon) => Bind(image, icon, Color.white);
+
+        public static void Bind(Image image, ItemIcon icon, Color color)
         {
-            Sprite sprite = _icon?.Sprite;
-            if (_image == null || sprite == null || _image.sprite == sprite)
+            int id = image.GetInstanceID();
+            if (icon == null)
+            {
+                All.Remove(id);
                 return;
-            _image.sprite = sprite;
-            _image.color = Color.white;
+            }
+            var bound = new Bound { Image = image, Icon = icon, Color = color };
+            All[id] = bound;
+            Show(bound);
+        }
+
+        // the ones still being drawn every frame, the rest now and then: an icon can be drawn again
+        public static void Tick()
+        {
+            if (All.Count == 0)
+                return;
+            bool all = Time.realtimeSinceStartup >= _next;
+            if (all)
+                _next = Time.realtimeSinceStartup + CheckAgain;
+            List<int> gone = null;
+            foreach (KeyValuePair<int, Bound> pair in All)
+            {
+                if (pair.Value.Shown && !all)
+                    continue;
+                if (pair.Value.Image == null)
+                    (gone ??= new List<int>()).Add(pair.Key);
+                else
+                    Show(pair.Value);
+            }
+            if (gone != null)
+            {
+                foreach (int id in gone)
+                    All.Remove(id);
+            }
+        }
+
+        private static void Show(Bound bound)
+        {
+            Sprite sprite = bound.Icon.Sprite;
+            if (sprite == null)
+                return;
+            bound.Shown = true;
+            if (bound.Image.sprite == sprite && bound.Image.color == bound.Color)
+                return;
+            bound.Image.sprite = sprite;
+            bound.Image.color = bound.Color;
         }
     }
 }

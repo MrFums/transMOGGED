@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+out/
+dist/
+
+# Editor settings
+.vs/
+.vscode/
+*.user
+
+# Local only: SPT install path, release notes, screenshots and the upload copy
+spt-path.txt
+transMOGGED Files/
+transMOGGED_Logo.png
+Assets/
+
+# Throwaway test used to check the IL2CPP port, never shipped
+Spike/
+
+# Local only (SPT 5.0 port): debug symbols, local SPT path, throwaway test folders
+*.pdb
+Probe/
+SPT5-PORT-CHANGES.md
+build.ps1

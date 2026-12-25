@@ -4,18 +4,20 @@ Transmog (short for transmogrification) is a video game feature that lets you ch
 
 Mog EVERYONE with your new transmogged gear. Or your pal, because it works with Fika.
 
-![muh armour](imageExamples/Recording%202026-10-30%20225717.webp)
+![Four outfits](imageExamples/outfits.webp)
 
-![ma gun](imageExamples/Recording%202026-10-30%20232622.webp)
-
-![lil twirl](imageExamples/Recording%202026-10-30%20230437.webp)
+*Same gear in all four. The one on the left is what I'm really wearing.*
 
 Right click an item in your stash, pick **Transmog**, pick a look, press **Apply**.
 
 Works on gun parts, magazines, iron sights and gear. Gear can be hidden too. Adds nothing to the server, so it won't clash with item mods.
 
+![Changing a helmet and a mask](imageExamples/gear.webp)
+
+![Changing gun parts](imageExamples/gun.webp)
+
 ## Install
-SPT 4.1.x. Client only, no server part.
+SPT 5.0. Client only, no server part.
 
 1. Download the zip.
 2. Extract it into your SPT folder.
@@ -25,14 +27,25 @@ To update, extract over the old one. To remove, delete `BepInEx\plugins\transMOG
 ## Use
 - **Original** puts an item back.
 - **Hide** takes gear off your character. It still works.
-- Hover the violet tag to see the look.
+- A violet outline means the look is on that item. Violet corners mean it comes from the slot, or is on all magazines. Hold the mouse on the edge to see the look.
 - Set **Swap icons key** in F12, then hold it in the inventory to swap the icons.
+- **Apply to** in the picker says what gets the look:
+  - **This item**: only that one. It goes before a slot's look.
+  - **This slot**: whatever you put in that slot, in raid too, as long as the look fits. For a gun part it's that slot on every gun of the same kind.
+  - **All magazines**: every magazine the look fits, also ones you loot.
+- The picker only offers looks of items you've examined. The rest are silhouettes with the name blacked out. Press **Show all** to see and use those too.
 - Helmet parts (NVGs, mounts, ear chops, face shields) can be transmogged or hidden on their own. Protection and vision stay the real item's.
+
+![Marks on transmogged gear](imageExamples/marks.webp)
+
+![Discovered only and Show all](imageExamples/discovered.webp)
 
 Scopes, lights and the gun itself can't be changed. Suppressors only look like suppressors. Magazines only look like magazines of the same size and caliber.
 
 ## Fika
 Everyone with the mod sees each other's looks. The host needs it too, headless included. Players without it see the real items.
+
+![Lobby](imageExamples/Recording%202026-10-30%20230437.webp)
 
 ## Settings
 Press **F12** in game.
@@ -41,12 +54,11 @@ Press **F12** in game.
 | --- | --- |
 | Enabled | Turns all looks on or off. Your picks are kept. |
 | Show other players looks | Shows looks from other players in Fika. |
-| Mark transmogged items | Shows the violet tag. |
+| Mark transmogged items | Shows the violet outline or corners. |
 | Menu style | Integrated matches the game. Spotlight is the bigger violet style. |
 | Inventory icons | Show the real item or the look. |
 | Swap icons key | Hold it in the inventory to see the other icon. Off until you set a key. |
-| Looks follow | Slot means a plain item in that slot takes the look. Item means a look stays on its one item. |
-| Examined items only | Only offers looks of items you've examined. |
+| Discovered items only | What the picker opens on. Turn it off to always open on Show all. |
 
 Each type of gun part and gear can be turned off if you don't want it. Barrels are off by default, as they move the muzzle.
 

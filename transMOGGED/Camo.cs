@@ -1,10 +1,8 @@
 using System;
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using BepInEx;
-using BepInEx.Bootstrap;
-using Comfort.Common;
+using BepInEx.Unity.IL2CPP;
 using EFT;
 using EFT.InventoryLogic;
 using UnityEngine;
@@ -32,7 +30,7 @@ namespace Transmogged
             _resolved = true;
             try
             {
-                if (!Chainloader.PluginInfos.TryGetValue(Guid, out PluginInfo info) || info.Instance == null)
+                if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(Guid, out PluginInfo info) || info.Instance == null)
                     return false;
 
                 Type type = info.Instance.GetType();
@@ -80,12 +78,12 @@ namespace Transmogged
             {
                 if (!HasPaint(item) || _fill == null)
                     return false;
-                ((Task)_fill.Invoke(null, new object[] { creator, icon, item, size, false, true })).HandleExceptions();
+                _fill.Invoke(null, new object[] { creator, icon, item, size, false, true });
                 return true;
             }
             catch (Exception e)
             {
-                Plugin.Log.LogWarning($"Couldn't draw the paint on the look icon of {item?.TemplateId}: {e.Message}");
+                Plugin.Log.LogWarning($"Couldn't draw the paint on the look icon of {item?.StringTemplateId}: {e.Message}");
                 return false;
             }
         }

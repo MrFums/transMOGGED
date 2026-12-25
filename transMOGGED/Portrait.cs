@@ -1,5 +1,5 @@
 using System;
-using System.Reflection;
+using EFT.UI;
 using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
@@ -14,16 +14,13 @@ namespace Transmogged
     {
         private const int Salt = 0x5A1E7;
 
-        private static readonly FieldInfo HashField = AccessTools.Field(typeof(PlayerIconRequest), nameof(PlayerIconRequest.hash));
-
         private static Item _source;
 
         public static void Apply(Harmony harmony)
         {
-            if (HashField == null)
-                throw new MissingFieldException(nameof(PlayerIconRequest), nameof(PlayerIconRequest.hash));
-
-            harmony.Patch(AccessTools.Method(typeof(PlayerIconImage), nameof(PlayerIconImage.SetPresetIcon), new[] { typeof(Profile) }),
+            // SetPresetIcon(Profile) is inlined into this one on SPT 5.0, and nothing else uses it
+            harmony.Patch(AccessTools.Method(typeof(TradingPlayerPanel), nameof(TradingPlayerPanel.Set), new[] { typeof(Profile), typeof(Profile.TraderInfo) })
+                          ?? throw new MissingMethodException(nameof(TradingPlayerPanel), nameof(TradingPlayerPanel.Set)),
                 prefix: new HarmonyMethod(typeof(Portrait), nameof(ProfilePrefix)),
                 finalizer: new HarmonyMethod(typeof(Portrait), nameof(ProfileFinalizer)));
             harmony.Patch(AccessTools.Method(typeof(PlayerIconImage), nameof(PlayerIconImage.SetPresetIcon),
@@ -37,7 +34,7 @@ namespace Transmogged
 
         private static void ProfileFinalizer() => _source = null;
 
-        // the copy is made just before this, in SetPresetIcon(Profile)
+        // the copy is made just before this, in TradingPlayerPanel.Set
         private static void EquipmentPrefix(InventoryEquipment equipment)
         {
             try
@@ -61,7 +58,7 @@ namespace Transmogged
                 int salt = 0;
                 bool any = false;
                 bool ready = true;
-                foreach (Item item in equipment.GetAllItems((IContainer container) => container is Slot))
+                foreach (Item item in Il2Cpp.SlotItems(equipment))
                 {
                     if (!Looks.TryGet(item, out string templateId))
                         continue;
@@ -69,7 +66,7 @@ namespace Transmogged
                     {
                         if (Looks.IsHidden(item))
                         {
-                            salt += item.TemplateId.GetHashCode() * 397 ^ Looks.Hidden.GetHashCode();
+                            salt += Rules.Hash(item.StringTemplateId) * 397 ^ Rules.Hash(Looks.Hidden);
                             any = true;
                             continue;
                         }
@@ -81,7 +78,7 @@ namespace Transmogged
                             ready = false;
                             continue;
                         }
-                        salt += item.TemplateId.GetHashCode() * 397 ^ look._id.GetHashCode();
+                        salt += Rules.Hash(item.StringTemplateId) * 397 ^ Rules.Hash(Rules.IdOf(look));
                         any = true;
                     }
                 }
@@ -93,7 +90,7 @@ namespace Transmogged
                     return;
                 }
                 if (any)
-                    HashField.SetValue(__instance, unchecked(__instance.hash ^ (Salt + salt * 31)));
+                    __instance.hash = unchecked(__instance.hash ^ (Salt + salt * 31));
             }
             catch (Exception e)
             {

@@ -9,6 +9,7 @@ using EFT.UI.DragAndDrop;
 using HarmonyLib;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Transmogged
@@ -18,11 +19,12 @@ namespace Transmogged
         private const string RowName = "transMOGGED.Row";
         private static readonly Color Accent = new Color32(190, 150, 255, 255);
 
-        private static readonly Dictionary<ItemSpecificationPanel, Shown> Open = new Dictionary<ItemSpecificationPanel, Shown>();
+        private static readonly Dictionary<IntPtr, Shown> Open = new Dictionary<IntPtr, Shown>();
         private static bool _dirty;
 
         private struct Shown
         {
+            public ItemSpecificationPanel Panel;
             public Item Item;
             public SimpleTooltip Tooltip;
         }
@@ -39,8 +41,8 @@ namespace Transmogged
         {
             try
             {
-                var shown = new Shown { Item = itemContext?.Item, Tooltip = secondaryTooltip };
-                Open[__instance] = shown;
+                var shown = new Shown { Panel = __instance, Item = itemContext?.Item, Tooltip = secondaryTooltip };
+                Open[__instance.Pointer] = shown;
                 Build(__instance, shown);
             }
             catch (Exception e)
@@ -58,16 +60,16 @@ namespace Transmogged
             _dirty = false;
             foreach (var open in Open.ToList())
             {
-                if (open.Key == null)
+                if (open.Value.Panel == null)
                 {
                     Open.Remove(open.Key);
                     continue;
                 }
-                if (!open.Key.isActiveAndEnabled)
+                if (!open.Value.Panel.isActiveAndEnabled)
                     continue;
                 try
                 {
-                    Build(open.Key, open.Value);
+                    Build(open.Value.Panel, open.Value);
                 }
                 catch (Exception e)
                 {
@@ -124,7 +126,7 @@ namespace Transmogged
             if (name != null)
                 name.text = "TRANSMOG";
 
-            bool single = looked.Count == 1 && looked[0].Key == shown.Item;
+            bool single = looked.Count == 1 && Il2Cpp.Same(looked[0].Key, shown.Item);
             if (value != null)
             {
                 value.text = single ? Rules.ShortName(looked[0].Value) : $"{looked.Count} {(looked.Count == 1 ? "PART" : "PARTS")}";
@@ -132,17 +134,19 @@ namespace Transmogged
             }
 
             string tip = Tip(shown.Item, looked);
-            HoverTrigger hover = row.gameObject.GetOrAddComponent<HoverTrigger>();
-            hover.OnHoverStart += _ =>
+            HoverTrigger hover = row.gameObject.GetComponent<HoverTrigger>();
+            if (hover == null)
+                hover = row.gameObject.AddComponent<HoverTrigger>();
+            hover.add_OnHoverStart((Action<PointerEventData>)(_ =>
             {
                 if (shown.Tooltip != null)
                     shown.Tooltip.Show(tip);
-            };
-            hover.OnHoverEnd += _ =>
+            }));
+            hover.add_OnHoverEnd((Action<PointerEventData>)(_ =>
             {
                 if (shown.Tooltip != null && shown.Tooltip.isActiveAndEnabled)
                     shown.Tooltip.Close();
-            };
+            }));
         }
 
         private static string Tip(Item item, List<KeyValuePair<Item, ItemTemplate>> looked)
@@ -152,7 +156,7 @@ namespace Transmogged
             foreach (KeyValuePair<Item, ItemTemplate> pair in looked)
             {
                 sb.Append('\n');
-                if (pair.Key != item)
+                if (!Il2Cpp.Same(pair.Key, item))
                     sb.Append(pair.Key.Template.ShortNameLocalizationKey.Localized()).Append("  →  ").Append(Rules.ShortName(pair.Value));
                 else
                     sb.Append(Rules.Name(pair.Value));

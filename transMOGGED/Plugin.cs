@@ -5,14 +5,17 @@ using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
+using BepInEx.Unity.IL2CPP.Configuration;
 using EFT.InventoryLogic;
 using HarmonyLib;
+using Il2CppInterop.Runtime.Injection;
+using UnityEngine;
 
 namespace Transmogged
 {
     internal sealed class ConfigurationManagerAttributes
     {
-        public bool? Browsable;
         public int? Order;
     }
 
@@ -34,19 +37,31 @@ namespace Transmogged
         Look
     }
 
+    // a BasePlugin has no Update on SPT 5.0, so this runs the per-frame work
+    internal class Runner : MonoBehaviour
+    {
+        public Runner(IntPtr pointer) : base(pointer)
+        {
+        }
+
+        private void Update() => Plugin.Tick();
+
+        private void OnGUI() => SpotlightPicker.Gui();
+    }
+
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency(FikaGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(BeltSlotGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Camo.Guid, BepInDependency.DependencyFlags.SoftDependency)]
-    public class Plugin : BaseUnityPlugin
+    public class Plugin : BasePlugin
     {
         public const string Guid = "com.fums.transmogged";
         public const string Name = "Fums-transMOGGED";
-        public const string Version = "1.1.1";
+        public const string Version = "1.2.0";
         private const string FikaGuid = "com.fika.core";
         private const string BeltSlotGuid = "com.trenchfoot.beltslot";
 
-        internal static ManualLogSource Log;
+        internal new static ManualLogSource Log;
 
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<bool> ShowOthers;
@@ -54,17 +69,17 @@ namespace Transmogged
         internal static ConfigEntry<MenuStyle> Style;
         internal static ConfigEntry<IconMode> ItemIcons;
         internal static ConfigEntry<KeyboardShortcut> PeekKey;
-        internal static ConfigEntry<LooksFollow> Follow;
-        internal static ConfigEntry<bool> ExaminedOnly;
+        internal static ConfigEntry<bool> DiscoveredOnly;
 
         private static readonly Dictionary<Kind, ConfigEntry<bool>> Kinds = new Dictionary<Kind, ConfigEntry<bool>>();
-        private bool _patched;
+        private static bool _patched;
+        private static bool _tickFailed;
 
         internal static bool KindEnabled(Kind kind) => Kinds.TryGetValue(kind, out ConfigEntry<bool> on) && on.Value;
 
-        private void Awake()
+        public override void Load()
         {
-            Log = Logger;
+            Log = base.Log;
 
             Enabled = Config.Bind("1. General", "Enabled", true,
                 new ConfigDescription("Show transmogged items with the look you picked. Off shows every item as it really is. "
@@ -73,8 +88,9 @@ namespace Transmogged
                 new ConfigDescription("In Fika raids, show the looks other players running transMOGGED picked for their gear.",
                     null, Order(90)));
             ShowBadge = Config.Bind("1. General", "Mark transmogged items", true,
-                new ConfigDescription("Show a small violet tag with the barter arrows on transmogged items in the inventory, including on other "
-                    + "players' items when you loot or inspect them.", null, Order(80)));
+                new ConfigDescription("Show a violet mark on transmogged items in the inventory, including on other players' items when you loot or "
+                    + "inspect them. An outline means the look is on that item, corners mean it comes from the slot or is on all magazines.",
+                    null, Order(80)));
 
             Style = Config.Bind("1. General", "Menu style", MenuStyle.Integrated,
                 new ConfigDescription("Integrated: a Transmog line in the inspect window's stats and a picker that looks like "
@@ -86,13 +102,8 @@ namespace Transmogged
             PeekKey = Config.Bind("1. General", "Swap icons key", KeyboardShortcut.Empty,
                 new ConfigDescription("Hold this key in the inventory to see the other icon: the look when icons show the real item, "
                     + "or the real item when they show looks. Empty, so off, by default.", null, Order(74)));
-            Follow = Config.Bind("1. General", "Looks follow", LooksFollow.Slot,
-                new ConfigDescription("Slot: a plain item put in an equipment slot or gun slot takes the look last used there, if it fits. "
-                    + "Item: a look stays on its one item, and replacements start plain. Either way, an item with its own look keeps it.",
-                    null, Order(73)));
-
-            ExaminedOnly = Config.Bind("1. General", "Examined items only", false,
-                new ConfigDescription("Only offer looks of items your character has examined. Looks you already picked stay on.",
+            DiscoveredOnly = Config.Bind("1. General", "Discovered items only", true,
+                new ConfigDescription("Only offer looks of items your character has examined, the rest are silhouettes. This is what the look picker opens on, its Show all button shows the rest.",
                     null, Order(72)));
 
             BindKind("2. Weapon parts", Kind.Stock, true, 70);
@@ -124,7 +135,7 @@ namespace Transmogged
             BindKind("3. Gear", Kind.HelmetPart, true, 42,
                 "NVGs, thermals and their mounts, ear pieces and face shields on helmets. Only the look changes: "
                 + "protection, night vision and the face shield's glass stay the real item's.");
-            if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(BeltSlotGuid))
+            if (Il2Cpp.HasPlugin(BeltSlotGuid))
                 BindKind("3. Gear", Kind.Belt, true, 42, "WTT Pack n Strap belts.");
 
             Enabled.SettingChanged += (_, __) => Visuals.RefreshAll();
@@ -134,7 +145,7 @@ namespace Transmogged
             ItemIcons.SettingChanged += (_, __) => Badges.Refresh();
 
             Looks.Load();
-            Kept.Load();
+            Kept.Load(SlotLooksWereOff());
 
             var harmony = new Harmony(Guid);
             try
@@ -144,22 +155,33 @@ namespace Transmogged
             catch (Exception e)
             {
                 harmony.UnpatchSelf();
-                Logger.LogError($"{Name} {Version} couldn't hook item models, nothing will be transmogged: {e}");
+                Log.LogError($"{Name} {Version} couldn't hook item models, nothing will be transmogged: {e}");
                 return;
             }
 
             Try("add Transmog to the item menu, saved looks still show", () => Menu.Apply(harmony));
             Try("hook the inspect window, it won't show the transmog line", () => Card.Apply(harmony));
+            Try("keep Esc for the look picker, it closes the inventory too", () => Escape.Apply(harmony));
             Try("hook item views, transmogged items won't be tagged", () => Badges.Apply(harmony));
             Try("hook item icons, they show the real item", () => Icons.Apply(harmony));
             Try("hook gear mods, a look without a spot for a mod leaves it off", () => Bones.Apply(harmony));
             Try("hook your trader screen portrait, it shows your real gear", () => Portrait.Apply(harmony));
 
-            gameObject.AddComponent<Picker>();
-            gameObject.AddComponent<SpotlightPicker>();
+            ClassInjector.RegisterTypeInIl2Cpp<Runner>();
+            AddComponent<Runner>();
             _patched = true;
-            Logger.LogInfo($"{Name} {Version} loaded ({Looks.OwnCount} saved looks).");
+            Log.LogInfo($"{Name} {Version} loaded ({Looks.OwnCount} saved looks).");
             LoadFikaPart();
+        }
+
+        // a setting up to 1.1.1. The look picker asks now.
+        private bool SlotLooksWereOff()
+        {
+            ConfigEntry<LooksFollow> old = Config.Bind("1. General", "Looks follow", LooksFollow.Slot, "");
+            bool off = old.Value == LooksFollow.Item;
+            Config.Remove(old.Definition);
+            Config.Save();
+            return off;
         }
 
         internal static void Try(string what, Action action)
@@ -176,7 +198,7 @@ namespace Transmogged
 
         private void LoadFikaPart()
         {
-            if (!BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(FikaGuid))
+            if (!Il2Cpp.HasPlugin(FikaGuid))
                 return;
 
             try
@@ -190,15 +212,15 @@ namespace Transmogged
                 }
                 MethodInfo start = module.GetType("Transmogged.Fika.Module")?.GetMethod("Start", BindingFlags.Public | BindingFlags.Static)
                                    ?? throw new MissingMethodException("Transmogged.Fika.Module", "Start");
-                start.Invoke(null, new object[]
+                Sharing.Send = (Action<Dictionary<string, string>>)start.Invoke(null, new object[]
                 {
-                    Logger, new Func<Item, Dictionary<string, string>>(Looks.OwnFor),
+                    Log, new Func<Item, Dictionary<string, string>>(Looks.OwnFor),
                     new Action<string, Dictionary<string, string>>(Looks.SetRemote), new Action(Looks.ClearRemote)
                 });
             }
             catch (Exception e)
             {
-                Logger.LogError($"Couldn't load the Fika part, looks won't be shared: {e}");
+                Log.LogError($"Couldn't load the Fika part, looks won't be shared: {e}");
             }
         }
 
@@ -215,14 +237,26 @@ namespace Transmogged
 
         private static ConfigurationManagerAttributes Order(int order) => new ConfigurationManagerAttributes { Order = order };
 
-        private void Update()
+        internal static void Tick()
         {
             if (!_patched)
                 return;
-            Visuals.Update();
-            Badges.Tick();
-            Kept.Tick();
-            Card.Refresh();
+            try
+            {
+                Visuals.Update();
+                IconBinder.Tick();
+                Badges.Tick();
+                Card.Refresh();
+                Picker.Tick();
+                SpotlightPicker.Tick();
+                Sharing.Tick();
+            }
+            catch (Exception e)
+            {
+                if (!_tickFailed)
+                    Log.LogError($"Something went wrong, this is only logged once: {e}");
+                _tickFailed = true;
+            }
         }
     }
 }

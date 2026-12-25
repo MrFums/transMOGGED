@@ -5,6 +5,8 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT;
 using TMPro;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine.UI;
 using UnityEngine;
 
@@ -45,7 +47,7 @@ namespace Transmogged
             Transform parent = anchor != null ? anchor.parent : null;
             if (parent == null)
                 return;
-            var preview = panel._cameraImage != null ? panel._cameraImage.transform as RectTransform : null;
+            var preview = panel._cameraImage != null ? Il2Cpp.Rect(panel._cameraImage) : null;
             Remove(panel);
 
             if (!Plugin.Enabled.Value)
@@ -54,11 +56,12 @@ namespace Transmogged
             if (looked.Count == 0)
                 return;
 
-            TMP_FontAsset font = panel.GetComponentInChildren<TextMeshProUGUI>(true)?.font;
-            bool floating = item is Weapon && preview != null;
+            TextMeshProUGUI like = panel.GetComponentInChildren<TextMeshProUGUI>(true);
+            TMP_FontAsset font = like != null ? like.font : null;
+            bool floating = Il2Cpp.Is<Weapon>(item) && preview != null;
 
-            var card = new GameObject(CardName, typeof(RectTransform));
-            var rect = (RectTransform)card.transform;
+            var card = Il2Cpp.NewObject(CardName);
+            var rect = Il2Cpp.Rect(card);
             if (floating)
             {
                 rect.SetParent(preview, false);
@@ -80,7 +83,7 @@ namespace Transmogged
             bg.raycastTarget = false;
 
             var layout = card.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset((int)Padding + 2, (int)Padding, (int)Padding - 2, (int)Padding);
+            layout.padding = new RectOffset { left = (int)Padding + 2, right = (int)Padding, top = (int)Padding - 2, bottom = (int)Padding };
             layout.spacing = 2f;
             layout.childControlHeight = true;
             layout.childControlWidth = true;
@@ -141,7 +144,7 @@ namespace Transmogged
             hit.color = new Color(0f, 0f, 0f, 0.001f);
             var button = row.gameObject.AddComponent<Button>();
             button.targetGraphic = hit;
-            button.onClick.AddListener(() => onToggle());
+            button.OnClick(onToggle);
         }
 
         private static void Strip(RectTransform card, List<KeyValuePair<Item, ItemTemplate>> looked)
@@ -151,7 +154,7 @@ namespace Transmogged
             foreach (KeyValuePair<Item, ItemTemplate> pair in looked)
             {
                 Image icon = Icon(row, null, Color.white, StripHeight * 1.4f, StripHeight - 2f);
-                icon.gameObject.AddComponent<IconBinder>().Bind(icon, Icons.Of(pair.Value));
+                IconBinder.Bind(icon, Icons.Of(pair.Value));
             }
         }
 
@@ -161,14 +164,14 @@ namespace Transmogged
             float iconWidth = height * 1.65f;
 
             Image from = Icon(row, null, Color.white, iconWidth, height - 4f);
-            from.gameObject.AddComponent<IconBinder>().Bind(from, Icons.Real(real));
+            IconBinder.Bind(from, Icons.Real(real));
 
             Sprite arrows = Art.Arrows;
             if (arrows != null)
                 Icon(row, arrows, Art.VioletEdge, 18f, 18f);
 
             Image to = Icon(row, null, Color.white, iconWidth, height - 4f);
-            to.gameObject.AddComponent<IconBinder>().Bind(to, Icons.Of(look));
+            IconBinder.Bind(to, Icons.Of(look));
 
             Text(row, $"{real.Template.ShortNameLocalizationKey.Localized()}  <color=#B98CFF>→</color>  {Rules.ShortName(look)}\n"
                       + $"<size=10><color=#A8A0B8>{Rules.Name(look)}</color></size>", font, 12f, Color.white, FontStyles.Normal, 1f);
@@ -176,8 +179,8 @@ namespace Transmogged
 
         private static RectTransform Line(RectTransform parent, string name, float height, float spacing)
         {
-            var go = new GameObject(name, typeof(RectTransform));
-            var rect = (RectTransform)go.transform;
+            var go = Il2Cpp.NewObject(name);
+            var rect = Il2Cpp.Rect(go);
             rect.SetParent(parent, false);
             var layout = go.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = spacing;
@@ -194,7 +197,7 @@ namespace Transmogged
 
         private static Image Icon(RectTransform parent, Sprite sprite, Color color, float width, float height)
         {
-            var go = new GameObject("Icon", typeof(RectTransform));
+            var go = Il2Cpp.NewObject("Icon");
             go.transform.SetParent(parent, false);
             var image = go.AddComponent<Image>();
             image.sprite = sprite;
@@ -209,7 +212,7 @@ namespace Transmogged
 
         private static void Text(RectTransform parent, string value, TMP_FontAsset font, float fontSize, Color color, FontStyles style, float flexible)
         {
-            var go = new GameObject("Text", typeof(RectTransform));
+            var go = Il2Cpp.NewObject("Text");
             go.transform.SetParent(parent, false);
             var text = go.AddComponent<TextMeshProUGUI>();
             if (font != null)
@@ -228,14 +231,17 @@ namespace Transmogged
         }
     }
 
-    internal class SpotlightPicker : MonoBehaviour
+    internal sealed class SpotlightPicker
     {
         private const int Columns = 5;
         private const float TileWidth = 132f;
         private const float TileHeight = 104f;
         private const float IconHeight = 72f;
 
-        private static SpotlightPicker _instance;
+        private static readonly SpotlightPicker Instance = new SpotlightPicker();
+        // the game calls it, so it has to stay around
+        private static GUI.WindowFunction _draw;
+        private static bool _failed;
 
         private Item _item;
         private List<ItemTemplate> _all = new List<ItemTemplate>();
@@ -243,7 +249,8 @@ namespace Transmogged
         private string _search = "";
         private string _lastSearch;
         private Vector2 _scroll;
-        private string _pending;
+        private Choice _choice;
+        private bool _showedAll;
         private Rect _window;
         private GameObject _blocker;
 
@@ -256,31 +263,26 @@ namespace Transmogged
         private GUIStyle _header;
         private GUIStyle _note;
 
-        private void Awake()
-        {
-            _instance = this;
-        }
-
         public static void Open(Item item)
         {
-            if (_instance == null || item == null)
+            if (item == null)
                 return;
             try
             {
-                _instance.Show(item);
+                Instance.Show(item);
             }
             catch (Exception e)
             {
                 Plugin.Log.LogError($"Couldn't open the look picker: {e}");
-                _instance.Close();
+                Instance.Close();
             }
         }
 
         private void Show(Item item)
         {
             _item = item;
-            Looks.TryGet(item, out _pending);
-            _all = Rules.Candidates(item);
+            _choice = new Choice(item);
+            _all = _choice.Candidates();
             _search = "";
             _lastSearch = null;
             _scroll = Vector2.zero;
@@ -306,22 +308,22 @@ namespace Transmogged
             if (!on)
             {
                 if (_blocker != null)
-                    Destroy(_blocker);
+                    UnityEngine.Object.Destroy(_blocker);
                 _blocker = null;
                 return;
             }
             if (_blocker != null)
                 return;
 
-            _blocker = new GameObject("transMOGGED.Blocker", typeof(RectTransform));
-            DontDestroyOnLoad(_blocker);
+            _blocker = Il2Cpp.NewObject("transMOGGED.Blocker");
+            UnityEngine.Object.DontDestroyOnLoad(_blocker);
             var canvas = _blocker.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 30000;
             _blocker.AddComponent<GraphicRaycaster>();
 
-            var panel = new GameObject("Panel", typeof(RectTransform));
-            var rect = (RectTransform)panel.transform;
+            var panel = Il2Cpp.NewObject("Panel");
+            var rect = Il2Cpp.Rect(panel);
             rect.SetParent(_blocker.transform, false);
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
@@ -332,11 +334,17 @@ namespace Transmogged
             image.raycastTarget = true;
         }
 
+        public static bool IsOpen => Instance._item != null;
+
+        public static void Tick() => Instance.Update();
+
+        public static void Gui() => Instance.OnGUI();
+
         private void Update()
         {
             if (_item == null)
                 return;
-            if (!Menu.CanPick || !Menu.IsMine(_item) || Input.GetKeyDown(KeyCode.Escape))
+            if (!Menu.CanPick || !Menu.IsMine(_item) || Keys.Down(KeyCode.Escape))
                 Close();
         }
 
@@ -348,7 +356,8 @@ namespace Transmogged
             GUI.depth = -1000;
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Scale, Scale, 1f));
-            _window = GUI.Window(0x7A4D06, _window, Draw, "transMOGGED", _windowStyle);
+            _draw ??= DelegateSupport.ConvertDelegate<GUI.WindowFunction>((Action<int>)Guarded);
+            _window = GUI.Window(0x7A4D06, _window, _draw, "transMOGGED", _windowStyle);
             GUI.matrix = old;
         }
 
@@ -356,25 +365,47 @@ namespace Transmogged
         private static float VirtualWidth => Screen.width / Scale;
         private static float VirtualHeight => Screen.height / Scale;
 
-        private void Draw(int id)
+        // the game swallows what goes wrong in here
+        private static void Guarded(int id)
         {
-            ItemTemplate current = Rules.Template(_pending);
+            try
+            {
+                Instance.Draw();
+            }
+            catch (Exception e)
+            {
+                if (!_failed)
+                    Plugin.Log.LogError($"The look picker couldn't be drawn: {e}");
+                _failed = true;
+            }
+        }
+
+        private static Il2CppReferenceArray<GUILayoutOption> Size(params GUILayoutOption[] options) => options;
+
+        private void Draw()
+        {
+            string picked = _choice.Look, where = _choice.Where;
+            ItemTemplate current = Rules.Template(picked);
 
             GUILayout.Space(4f);
-            GUILayout.Label($"{_item.LocalizedName()}", _header);
-            GUILayout.Label(_pending == Looks.Hidden
-                ? "Hidden on your character."
+            GUILayout.Label($"{_item.LocalizedName()}", _header, Size());
+            GUILayout.Label(picked == Looks.Hidden
+                ? "Hidden on your character. " + where
                 : current == null
-                ? "Its own look."
+                ? "Its own look. " + where
                 : Rules.Fits(_item, current)
-                    ? $"Looks like: {Rules.Name(current)}"
-                    : $"Picked look {Rules.Name(current)} doesn't fit where it is now, so its own look shows.", _note);
-            GUILayout.Label("Only the look changes. Stats, weight and everything else stay the real item's.", _note);
+                    ? $"Looks like: {Rules.Name(current)}. {where}"
+                    : $"Picked look {Rules.Name(current)} doesn't fit where it is now, so its own look shows.", _note, Size());
+            GUILayout.Label("Only the look changes. Stats, weight and everything else stay the real item's.", _note, Size());
 
             GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Search", GUILayout.Width(50f));
-            _search = GUILayout.TextField(_search ?? "", GUILayout.ExpandWidth(true));
+            GUILayout.BeginHorizontal(Size());
+            GUILayout.Label("Search", Size(GUILayout.Width(50f)));
+            _search = GUILayout.TextField(_search ?? "", Size(GUILayout.ExpandWidth(true)));
+            if (GUILayout.Button("Discovered only", _choice.ShowAll ? _tile : _tileSelected, Size(GUILayout.Width(120f))))
+                _choice.ShowAll = false;
+            if (GUILayout.Button("Show all", _choice.ShowAll ? _tileSelected : _tile, Size(GUILayout.Width(80f))))
+                _choice.ShowAll = true;
             GUILayout.EndHorizontal();
             Filter();
 
@@ -384,28 +415,40 @@ namespace Transmogged
                 GUILayout.Label(_all.Count == 0
                     ? "Nothing else fits where this sits. Parts only take looks that could really go in the same slot, "
                       + "with room for everything mounted on them."
-                    : "No matches.", _note);
+                    : "No matches.", _note, Size());
                 GUILayout.FlexibleSpace();
             }
             else
             {
-                Grid(_pending);
+                Grid(picked);
             }
 
             GUILayout.Space(6f);
-            GUILayout.BeginHorizontal();
-            GUI.enabled = _pending != null;
-            if (GUILayout.Button("Original look", GUILayout.Height(28f), GUILayout.Width(140f)))
-                _pending = null;
+            if (_choice.Wider != null)
+            {
+                GUILayout.BeginHorizontal(Size());
+                GUILayout.Label("Apply to", Size(GUILayout.Width(60f)));
+                if (GUILayout.Button("This item", _choice.On == Scope.Item ? _tileSelected : _tile, Size(GUILayout.Width(120f))))
+                    _choice.On = Scope.Item;
+                if (GUILayout.Button(_choice.Wider == Scope.Magazines ? "All magazines" : "This slot", _choice.On == Scope.Item ? _tile : _tileSelected,
+                        Size(GUILayout.Width(120f))))
+                    _choice.On = _choice.Wider.Value;
+                GUILayout.EndHorizontal();
+                GUILayout.Space(6f);
+            }
+            GUILayout.BeginHorizontal(Size());
+            GUI.enabled = _choice.Look != null;
+            if (GUILayout.Button("Original look", Size(GUILayout.Height(28f), GUILayout.Width(140f))))
+                _choice.Look = null;
             GUI.enabled = true;
-            if (Rules.IsGear(Rules.KindOf(_item)) && GUILayout.Button("Hide", GUILayout.Height(28f), GUILayout.Width(90f)))
-                _pending = Looks.Hidden;
+            if (Rules.IsGear(Rules.KindOf(_item)) && GUILayout.Button("Hide", Size(GUILayout.Height(28f), GUILayout.Width(90f))))
+                _choice.Look = Looks.Hidden;
             GUILayout.FlexibleSpace();
-            GUILayout.Label($"{_shown.Count} looks", _note);
+            GUILayout.Label($"{_shown.Count} looks", _note, Size());
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Apply", GUILayout.Height(28f), GUILayout.Width(110f)))
+            if (GUILayout.Button("Apply", Size(GUILayout.Height(28f), GUILayout.Width(110f))))
                 ApplyPending();
-            if (_item != null && GUILayout.Button("Close", GUILayout.Height(28f), GUILayout.Width(110f)))
+            if (_item != null && GUILayout.Button("Close", Size(GUILayout.Height(28f), GUILayout.Width(110f))))
                 Close();
             GUILayout.EndHorizontal();
 
@@ -414,26 +457,28 @@ namespace Transmogged
 
         private void ApplyPending()
         {
-            Looks.Apply(_item, _pending);
+            _choice.Apply();
             Close();
         }
 
         private void Filter()
         {
-            if (_search == _lastSearch)
+            if (_search == _lastSearch && _showedAll == _choice.ShowAll)
                 return;
             _lastSearch = _search;
+            _showedAll = _choice.ShowAll;
+            _choice.Recheck();
             string needle = _search.Trim();
             _shown = needle.Length == 0
                 ? _all
-                : _all.Where(t => Rules.Name(t).IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0
-                                  || Rules.ShortName(t).IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+                : _all.Where(t => _choice.Open(t) && (Rules.Name(t).IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0
+                                                      || Rules.ShortName(t).IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
         }
 
         private void Grid(string currentId)
         {
             int rows = (_shown.Count + Columns - 1) / Columns;
-            _scroll = GUILayout.BeginScrollView(_scroll, false, true, GUILayout.ExpandHeight(true));
+            _scroll = GUILayout.BeginScrollView(_scroll, false, true, Size(GUILayout.ExpandHeight(true)));
 
             float rowHeight = TileHeight + 6f;
             float viewHeight = _window.height - 220f;
@@ -443,7 +488,7 @@ namespace Transmogged
             GUILayout.Space(first * rowHeight);
             for (int row = first; row <= last; row++)
             {
-                GUILayout.BeginHorizontal();
+                GUILayout.BeginHorizontal(Size());
                 for (int col = 0; col < Columns; col++)
                 {
                     int index = row * Columns + col;
@@ -460,16 +505,42 @@ namespace Transmogged
 
         private void Tile(ItemTemplate look, string currentId)
         {
-            bool selected = look._id.ToString() == currentId;
-            Rect rect = GUILayoutUtility.GetRect(TileWidth, TileHeight, GUILayout.Width(TileWidth), GUILayout.Height(TileHeight));
-            if (GUI.Button(rect, GUIContent.none, selected ? _tileSelected : _tile))
-                _pending = look._id.ToString();
+            bool selected = Rules.IdOf(look) == currentId;
+            Rect rect = GUILayoutUtility.GetRect(TileWidth, TileHeight, Size(GUILayout.Width(TileWidth), GUILayout.Height(TileHeight)));
+            bool open = _choice.Open(look);
+            if (GUI.Button(rect, GUIContent.none, selected ? _tileSelected : _tile) && open)
+                _choice.Look = Rules.IdOf(look);
 
+            Color old = GUI.color;
+            if (!open)
+                GUI.color = Art.Silhouette;
             Sprite sprite = IconFor(look);
             if (sprite != null && sprite.texture != null)
                 Draw(new Rect(rect.x + 6f, rect.y + 6f, rect.width - 12f, IconHeight), sprite);
+            if (!open)
+            {
+                GUI.color = Art.Redacted;
+                Redact(new Rect(rect.x + 6f, rect.y + IconHeight + 12f, rect.width - 12f, 9f), Rules.ShortName(look));
+                GUI.color = old;
+                return;
+            }
             GUI.Label(new Rect(rect.x + 4f, rect.y + IconHeight + 8f, rect.width - 8f, TileHeight - IconHeight - 10f),
                 Rules.ShortName(look), _caption);
+        }
+
+        private static void Redact(Rect area, string name)
+        {
+            const float letter = 6f, space = 4f;
+            List<float> bars = Art.Bars(name);
+            float width = Mathf.Min(area.width, bars.Sum() * letter + (bars.Count - 1) * space);
+            float x = area.x + (area.width - width) / 2f, end = x + width;
+            foreach (float bar in bars)
+            {
+                if (x >= end)
+                    break;
+                GUI.DrawTexture(new Rect(x, area.y, Mathf.Min(bar * letter, end - x), area.height), Texture2D.whiteTexture);
+                x += bar * letter + space;
+            }
         }
 
         private static void Draw(Rect area, Sprite sprite)
@@ -490,7 +561,7 @@ namespace Transmogged
 
         private Sprite IconFor(ItemTemplate look)
         {
-            string key = look._id.ToString();
+            string key = Rules.IdOf(look);
             if (!_icons.TryGetValue(key, out ItemIcon icon))
             {
                 icon = Icons.Of(look);
@@ -501,7 +572,7 @@ namespace Transmogged
 
         private static Texture2D Solid(Color color)
         {
-            var tex = new Texture2D(1, 1);
+            var tex = new Texture2D(1, 1).Keep();
             tex.SetPixel(0, 0, color);
             tex.Apply();
             return tex;

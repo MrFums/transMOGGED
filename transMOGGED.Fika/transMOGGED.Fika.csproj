@@ -2,32 +2,36 @@
 
   <!-- Optional Fika part: shares looks between players. Only loads when Fika is installed. -->
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>transMOGGED.Fika</AssemblyName>
     <RootNamespace>Transmogged.Fika</RootNamespace>
     <LangVersion>latest</LangVersion>
-    <Version>1.1.1</Version>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>1.2.0</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <DebugType>none</DebugType>
     <!-- Don't put this PC's folder path into the built DLL. -->
     <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
 
-    <SPTPath Condition="'$(SPTPath)' == ''">E:\Games\SPT4.1-CLEAN</SPTPath>
-    <!-- any install that has Fika, it's only needed to build against -->
-    <FikaPath Condition="'$(FikaPath)' == ''">E:\Games\SPT4.1\BepInEx\plugins\Fika\Fika.Core.dll</FikaPath>
-    <Managed>$(SPTPath)\EscapeFromTarkov_Data\Managed</Managed>
-    <BepInExCore>$(SPTPath)\BepInEx\core</BepInExCore>
+    <SPTPath Condition="'$(SPTPath)' == '' And Exists('$(MSBuildThisFileDirectory)..\spt-path.txt')">$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\spt-path.txt').Trim())</SPTPath>
+    <BepInEx>$(SPTPath)\BepInEx</BepInEx>
+    <!-- any Fika 3.0 for SPT 5.0, it's only needed to build against -->
+    <FikaPath Condition="'$(FikaPath)' == ''">$(BepInEx)\plugins\Fika\Fika.Core.dll</FikaPath>
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="Fika.Core" HintPath="$(FikaPath)" Private="false" />
-    <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
-    <Reference Include="Assembly-CSharp" HintPath="$(Managed)\Assembly-CSharp.dll" Private="false" />
-    <Reference Include="Comfort" HintPath="$(Managed)\Comfort.dll" Private="false" />
-    <Reference Include="Comfort.Unity" HintPath="$(Managed)\Comfort.Unity.dll" Private="false" />
-    <Reference Include="UnityEngine" HintPath="$(Managed)\UnityEngine.dll" Private="false" />
-    <Reference Include="UnityEngine.CoreModule" HintPath="$(Managed)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(FikaPath)" Private="false" />
+    <Reference Include="$(BepInEx)\core\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInEx)\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BepInEx)\interop\*.dll" Exclude="$(BepInEx)\interop\Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
+
+  <Target Name="NeedsFika" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(FikaPath)')">
+    <Error Text="Fika.Core.dll not found. Install Fika for SPT 5.0 in the folder from spt-path.txt, or pass -p:FikaPath=..." />
+  </Target>
 
 </Project>
