@@ -1,6 +1,10 @@
 using System.Collections.Generic;
 using System;
+#if SPT5
 using BepInEx.Unity.IL2CPP.Configuration;
+#else
+using BepInEx.Configuration;
+#endif
 using EFT.InventoryLogic;
 using EFT.UI.DragAndDrop;
 using EFT;
@@ -11,30 +15,14 @@ using UnityEngine;
 
 namespace Transmogged
 {
-    internal static class Badges
+    // the marks themselves are in Badges.Spt5.cs and Badges.Spt41.cs
+    internal static partial class Badges
     {
         private const string BadgeName = "transMOGGED.Badge";
 
         // by address: the game hands out a new wrapper for the same view every time
-        private static readonly Dictionary<IntPtr, ItemView> Views = new Dictionary<IntPtr, ItemView>();
-        private static readonly Dictionary<IntPtr, ItemView> Marked = new Dictionary<IntPtr, ItemView>();
-
-        // The game makes the new view while the item is still on its way to its new place, so a new view is looked at
-        // again for a while after.
-        private sealed class Fresh
-        {
-            public ItemView View;
-            public IntPtr Container;
-            public IntPtr Owner;
-            public float Next;
-            public float Wait;
-        }
-
-        private const float FirstLook = 0.1f;
-        private const float LastWait = 6f;
-        private const int LooksPerFrame = 40;
-
-        private static readonly Dictionary<IntPtr, Fresh> Settling = new Dictionary<IntPtr, Fresh>();
+        private static readonly Dictionary<Ref, ItemView> Views = new Dictionary<Ref, ItemView>();
+        private static readonly Dictionary<Ref, ItemView> Marked = new Dictionary<Ref, ItemView>();
 
         public static void Apply(Harmony harmony)
         {
@@ -45,57 +33,9 @@ namespace Transmogged
 
         private static void Postfix(ItemView __instance)
         {
-            Views[__instance.Pointer] = __instance;
+            Views[Interop.Ptr(__instance)] = __instance;
             Guarded(__instance, false);
-
-            var fresh = new Fresh { View = __instance, Wait = FirstLook, Next = Time.realtimeSinceStartup + FirstLook };
-            Where(__instance, out fresh.Container, out fresh.Owner);
-            Settling[__instance.Pointer] = fresh;
-        }
-
-        private static void Where(ItemView view, out IntPtr container, out IntPtr owner)
-        {
-            Item item = view.Item;
-            container = item?.CurrentAddress?.Container?.Pointer ?? IntPtr.Zero;
-            owner = item?.Owner?.Pointer ?? IntPtr.Zero;
-        }
-
-        private static void Settle()
-        {
-            if (Settling.Count == 0)
-                return;
-            float now = Time.realtimeSinceStartup;
-            int left = LooksPerFrame;
-            List<IntPtr> done = null;
-            foreach (KeyValuePair<IntPtr, Fresh> pair in Settling)
-            {
-                Fresh fresh = pair.Value;
-                if (now < fresh.Next)
-                    continue;
-                if (left-- <= 0)
-                    break;
-                if (fresh.View != null)
-                {
-                    Where(fresh.View, out IntPtr container, out IntPtr owner);
-                    if (container != fresh.Container || owner != fresh.Owner)
-                    {
-                        fresh.Container = container;
-                        fresh.Owner = owner;
-                        bool before = Marked.ContainsKey(pair.Key);
-                        Guarded(fresh.View, false);
-                        if (Icons.ShowLooks && before != Marked.ContainsKey(pair.Key))
-                            fresh.View.RefreshIcon();
-                    }
-                }
-                fresh.Wait *= 2f;
-                fresh.Next = now + fresh.Wait;
-                if (fresh.View == null || fresh.Wait > LastWait)
-                    (done ??= new List<IntPtr>()).Add(pair.Key);
-            }
-            if (done == null)
-                return;
-            foreach (IntPtr key in done)
-                Settling.Remove(key);
+            Added(__instance);
         }
 
         public static void Refresh()
@@ -104,20 +44,20 @@ namespace Transmogged
                 Guarded(view, true);
         }
 
-        private static List<ItemView> Alive(Dictionary<IntPtr, ItemView> views)
+        private static List<ItemView> Alive(Dictionary<Ref, ItemView> views)
         {
             var alive = new List<ItemView>(views.Count);
-            List<IntPtr> gone = null;
-            foreach (KeyValuePair<IntPtr, ItemView> view in views)
+            List<Ref> gone = null;
+            foreach (KeyValuePair<Ref, ItemView> view in views)
             {
                 if (view.Value != null)
                     alive.Add(view.Value);
                 else
-                    (gone ??= new List<IntPtr>()).Add(view.Key);
+                    (gone ??= new List<Ref>()).Add(view.Key);
             }
             if (gone != null)
             {
-                foreach (IntPtr key in gone)
+                foreach (Ref key in gone)
                     views.Remove(key);
             }
             return alive;
@@ -139,11 +79,11 @@ namespace Transmogged
         {
             Item item = view.Item;
             bool marked = Plugin.Enabled.Value && ShowsLook(item);
-            bool wasMarked = Marked.ContainsKey(view.Pointer);
+            bool wasMarked = Marked.ContainsKey(Interop.Ptr(view));
             if (marked)
-                Marked[view.Pointer] = view;
+                Marked[Interop.Ptr(view)] = view;
             else
-                Marked.Remove(view.Pointer);
+                Marked.Remove(Interop.Ptr(view));
 
             SetTag(view, item, marked && Plugin.ShowBadge.Value);
 
@@ -165,7 +105,7 @@ namespace Transmogged
                 }
             }
 
-            Settle();
+            Upkeep();
             LookTip.Update(Marked.Values, BadgeName);
         }
 
@@ -176,7 +116,7 @@ namespace Transmogged
             if (Looks.IsHidden(item))
                 return true;
             Item parent = item.CurrentAddress?.Container?.TryCast<Slot>()?.ParentItem;
-            if (!Il2Cpp.Is<Mod>(parent) && !Il2Cpp.Is<Weapon>(parent))
+            if (!Interop.Is<Mod>(parent) && !Interop.Is<Weapon>(parent))
                 return Looked(item).Count > 0;
             return Looks.TryGet(item, out string templateId) && Rules.Fits(item, Rules.Template(templateId));
         }
@@ -186,7 +126,7 @@ namespace Transmogged
             var result = new List<KeyValuePair<Item, ItemTemplate>>();
             if (item == null)
                 return result;
-            foreach (Item each in Il2Cpp.SlotItems(item))
+            foreach (Item each in Interop.SlotItems(item))
             {
                 if (!Looks.TryGet(each, out string templateId))
                     continue;
@@ -196,54 +136,6 @@ namespace Transmogged
             }
             return result;
         }
-
-        // the look of the slot or of all magazines, not of this item. For a gun: when that goes for all its parts.
-        public static bool FromSlot(Item item)
-        {
-            if (Looks.IsHidden(item))
-                return Looks.ScopeOf(item) == Scope.Slot;
-            List<KeyValuePair<Item, ItemTemplate>> looked = Looked(item);
-            foreach (KeyValuePair<Item, ItemTemplate> pair in looked)
-            {
-                if (Looks.ScopeOf(pair.Key) == Scope.Item)
-                    return false;
-            }
-            return looked.Count > 0;
-        }
-
-        private static void SetTag(ItemView view, Item item, bool show)
-        {
-            Transform tag = view.transform.Find(BadgeName);
-            if (!show)
-            {
-                if (tag != null)
-                    tag.gameObject.SetActive(false);
-                return;
-            }
-            if (tag == null)
-                tag = CreateTag(view);
-            tag.GetComponent<Image>().sprite = FromSlot(item) ? Art.Corners : Art.Outline;
-            tag.gameObject.SetActive(true);
-            tag.SetAsLastSibling();
-        }
-
-        private static Transform CreateTag(ItemView view)
-        {
-            var go = Il2Cpp.NewObject(BadgeName);
-            var rect = Il2Cpp.Rect(go);
-            rect.SetParent(view.transform, false);
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            go.AddComponent<LayoutElement>().ignoreLayout = true;
-            var image = go.AddComponent<Image>();
-            image.type = Image.Type.Sliced;
-            image.fillCenter = false;
-            image.color = Art.Violet;
-            image.raycastTarget = false;
-            return rect;
-        }
     }
 
     internal static class LookTip
@@ -251,9 +143,6 @@ namespace Transmogged
         private const float Width = 196f;
         private const float Height = 132f;
         private const float Padding = 8f;
-        // how far in from an item's edge counts as on its mark, and how long the mouse has to stay there
-        private const float Rim = 9f;
-        private const float Dwell = 0.25f;
 
         private static GameObject _root;
         private static RectTransform _panel;
@@ -280,15 +169,15 @@ namespace Transmogged
                 }
             }
 
-            if (!Il2Cpp.Same(hovered, _waiting))
+            if (!Interop.Same(hovered, _waiting))
             {
                 _waiting = hovered;
                 _since = Time.unscaledTime;
             }
-            if (hovered != null && !Il2Cpp.Same(hovered, _shown) && Time.unscaledTime - _since < Dwell)
+            if (hovered != null && !Interop.Same(hovered, _shown) && Time.unscaledTime - _since < Badges.Dwell)
                 hovered = null;
 
-            if (!Il2Cpp.Same(hovered, _shown))
+            if (!Interop.Same(hovered, _shown))
             {
                 _shown = hovered;
                 if (hovered != null)
@@ -302,7 +191,7 @@ namespace Transmogged
 
         private static bool Over(ItemView view, string tagName)
         {
-            RectTransform tag = Il2Cpp.Rect(view.transform.Find(tagName));
+            RectTransform tag = Interop.Rect(view.transform.Find(tagName));
             if (tag == null || !tag.gameObject.activeInHierarchy)
                 return false;
             Canvas canvas = tag.GetComponentInParent<Canvas>();
@@ -313,7 +202,7 @@ namespace Transmogged
                 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(tag, _mouse, camera, out Vector2 at))
                 return false;
             Rect rect = tag.rect;
-            return Math.Min(Math.Min(at.x - rect.xMin, rect.xMax - at.x), Math.Min(at.y - rect.yMin, rect.yMax - at.y)) <= Rim;
+            return Math.Min(Math.Min(at.x - rect.xMin, rect.xMax - at.x), Math.Min(at.y - rect.yMin, rect.yMax - at.y)) <= Badges.Rim;
         }
 
         private static void Show(ItemView view)
@@ -358,7 +247,7 @@ namespace Transmogged
         private static void Build(TextMeshProUGUI like)
         {
             TMP_FontAsset font = like != null ? like.font : null;
-            _root = Il2Cpp.NewObject("transMOGGED.LookTip");
+            _root = Interop.NewObject("transMOGGED.LookTip");
             UnityEngine.Object.DontDestroyOnLoad(_root);
             _canvas = _root.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -396,9 +285,9 @@ namespace Transmogged
 
         private static RectTransform Rect(string name, Transform parent)
         {
-            var go = Il2Cpp.NewObject(name);
+            var go = Interop.NewObject(name);
             go.transform.SetParent(parent, false);
-            return Il2Cpp.Rect(go);
+            return Interop.Rect(go);
         }
 
         private static void Fill(RectTransform rect, Color color)

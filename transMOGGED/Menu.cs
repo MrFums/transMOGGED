@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
 using Comfort.Common;
 using EFT;
 using EFT.CameraControl;
 using EFT.InventoryLogic;
 using EFT.UI;
 using HarmonyLib;
-using Il2CppInterop.Runtime;
 using UnityEngine;
 
 namespace Transmogged
@@ -37,6 +35,7 @@ namespace Transmogged
             }
         }
 
+#if SPT5
         // The hideout and a visit to a trader are game worlds too, not raids. The game keeps the trader's world as the
         // current one after you leave, until the next raid. Their type alone doesn't tell: with Fika installed they come
         // out as plain ClientLocalGameWorlds, so the world is also compared with the ones the game's own controllers hold.
@@ -47,11 +46,11 @@ namespace Transmogged
                 if (!Singleton<GameWorld>.Instantiated)
                     return false;
                 GameWorld world = Singleton<GameWorld>.Instance;
-                if (world == null || Il2Cpp.Is<HideoutGameWorld>(world) || Il2Cpp.Is<NarrateGameWorld>(world))
+                if (world == null || Interop.Is<HideoutGameWorld>(world) || Interop.Is<NarrateGameWorld>(world))
                     return false;
 
                 TarkovApplication app = Singleton<ClientApplication<IEftSession>>.Instance?.TryCast<TarkovApplication>();
-                return !Il2Cpp.Same(world, app?.HideoutControllerAccess?._hideoutGameLoader?._hideoutGameWorld)
+                return !Interop.Same(world, app?.HideoutControllerAccess?._hideoutGameLoader?._hideoutGameWorld)
                        && world.Pointer != TraderWorld(app?.NarrateControllerAccess);
             }
         }
@@ -64,9 +63,12 @@ namespace Transmogged
             if (visits == null)
                 return IntPtr.Zero;
             if (_traderWorldField == IntPtr.Zero)
-                _traderWorldField = IL2CPP.GetIl2CppField(Il2CppClassPointerStore<TarkovApplication.NarrateController>.NativeClassPtr, "_gameWorld");
-            return Marshal.ReadIntPtr(visits.Pointer + (int)IL2CPP.il2cpp_field_get_offset(_traderWorldField));
+                _traderWorldField = Il2CppInterop.Runtime.IL2CPP.GetIl2CppField(Il2CppInterop.Runtime.Il2CppClassPointerStore<TarkovApplication.NarrateController>.NativeClassPtr, "_gameWorld");
+            return System.Runtime.InteropServices.Marshal.ReadIntPtr(visits.Pointer + (int)Il2CppInterop.Runtime.IL2CPP.il2cpp_field_get_offset(_traderWorldField));
         }
+#else
+        public static bool InRaid => Singleton<GameWorld>.Instantiated && !(Singleton<GameWorld>.Instance is HideoutGameWorld);
+#endif
 
         // what your PMC wears right now; null in a raid you're in as a scav
         public static Item Equipment
@@ -95,8 +97,7 @@ namespace Transmogged
             {
                 try
                 {
-                    return EFTHardSettings.Instance?.StaticIcons?.GetAttributeIcon(
-                        Il2CppSystem.Enum.ToObject(Il2CppType.Of<EItemAttributeId>(), (int)EItemAttributeId.ArmorType).Cast<Il2CppSystem.Enum>());
+                    return EFTHardSettings.Instance?.StaticIcons?.GetAttributeIcon(Interop.Boxed(EItemAttributeId.ArmorType));
                 }
                 catch
                 {
@@ -107,12 +108,22 @@ namespace Transmogged
 
         public static void Apply(Harmony harmony)
         {
-            var target = AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.GetItemContextInteractions), new[] { typeof(ItemContext) })
+#if SPT5
+            var arguments = new[] { typeof(ItemContext) };
+#else
+            var arguments = new[] { typeof(ItemContext), typeof(Action) };
+#endif
+            var target = AccessTools.Method(typeof(ItemUiContext), nameof(ItemUiContext.GetItemContextInteractions), arguments)
                          ?? throw new MissingMethodException(nameof(ItemUiContext), nameof(ItemUiContext.GetItemContextInteractions));
             harmony.Patch(target, postfix: new HarmonyMethod(typeof(Menu), nameof(Postfix)));
 
+#if SPT5
             PlayerCameraController.add_OnPlayerCameraControllerCreated((Action<PlayerCameraController, Camera>)((_, __) => _inWorld = true));
             PlayerCameraController.add_OnPlayerCameraControllerDestroyed((Action)(() => _inWorld = false));
+#else
+            PlayerCameraController.OnPlayerCameraControllerCreated += (_, __) => _inWorld = true;
+            PlayerCameraController.OnPlayerCameraControllerDestroyed += () => _inWorld = false;
+#endif
 
             Plugin.Try("move Transmog up the menu, it stays at the bottom", () =>
             {
@@ -120,7 +131,7 @@ namespace Transmogged
                                  new[]
                                  {
                                      typeof(string), typeof(string), typeof(SimpleContextMenuButton), typeof(RectTransform), typeof(Sprite),
-                                     typeof(Il2CppSystem.Action), typeof(Il2CppSystem.Action), typeof(bool), typeof(bool)
+                                     typeof(GameAction), typeof(GameAction), typeof(bool), typeof(bool)
                                  })
                              ?? throw new MissingMethodException(nameof(InteractionButtonsContainer), nameof(InteractionButtonsContainer.CreateContextButton));
                 var dynamic = AccessTools.Method(typeof(InteractionButtonsContainer), nameof(InteractionButtonsContainer.CreateDynamicContextButton));
@@ -161,32 +172,45 @@ namespace Transmogged
             }
         }
 
-        private static void Postfix(ItemUiContext __instance, ItemContext itemContext, ContextInteractions<EItemInfoButton> __result)
+#if SPT5
+        private static void Postfix(ItemUiContext __instance, ItemContext itemContext, ContextInteractions<EItemInfoButton> __result) =>
+            AddEntry(itemContext, __result, () => __instance.ContextMenu?.Close());
+#else
+        private static void Postfix(ItemUiContext __instance, ItemContext itemContext, Action closeAction,
+            ContextInteractions<EItemInfoButton> __result) => AddEntry(itemContext, __result, closeAction ?? __instance.ContextMenu.Close);
+#endif
+
+        private static void AddEntry(ItemContext itemContext, ContextInteractions<EItemInfoButton> menu, Action close)
         {
             try
             {
                 Item item = itemContext?.Item;
                 // PIT FireTeam's teammate loadout screen shows its gear as during matching
-                if (__result == null || item == null || !CanPick
+                if (menu == null || item == null || !CanPick
                     || (itemContext.ViewType != EItemViewType.Inventory && itemContext.ViewType != EItemViewType.InventoryDuringMatching))
                     return;
                 if (!Rules.CanTransmog(item) || !IsMine(item))
                     return;
 
                 var old = new List<string>();
-                foreach (DynamicContextInteraction each in Il2Cpp.Items(__result.DynamicInteractions))
+                foreach (DynamicContextInteraction each in Interop.Items(menu.DynamicInteractions))
                 {
                     if (each.Id == EntryId)
                         old.Add(each.Key);
                 }
                 foreach (string key in old)
-                    __result.RemoveDynamicInteraction(key);
+                    menu.RemoveDynamicInteraction(key);
 
-                __result.AddDynamicInteraction(EntryId, "Transmog", (Action)(() =>
+                Action open = () =>
                 {
-                    __instance.ContextMenu?.Close();
+                    close();
                     Picker.Open(item);
-                }), Icon, null, null);
+                };
+#if SPT5
+                menu.AddDynamicInteraction(EntryId, "Transmog", open, Icon, null, null);
+#else
+                menu.method_2(EntryId, "Transmog", open, Icon);
+#endif
             }
             catch (Exception e)
             {
@@ -210,7 +234,7 @@ namespace Transmogged
             if (item == null || inventory == null)
                 return false;
             Item root = Root(item);
-            return Il2Cpp.Same(root, inventory.Equipment) || Il2Cpp.Same(root, inventory.Stash);
+            return Interop.Same(root, inventory.Equipment) || Interop.Same(root, inventory.Stash);
         }
 
         // every magazine on your PMC and in your stash
@@ -220,7 +244,7 @@ namespace Transmogged
             Inventory inventory = Session?.Profile?.Inventory;
             foreach (Item root in new Item[] { inventory?.Equipment, inventory?.Stash })
             {
-                foreach (Item item in Il2Cpp.AllItems(root))
+                foreach (Item item in Interop.AllItems(root))
                 {
                     if (Rules.KindOf(item.Template) == Kind.Magazine)
                         magazines.Add(item);
@@ -236,7 +260,7 @@ namespace Transmogged
             for (int depth = 0; depth < 64; depth++)
             {
                 Item parent = root.CurrentAddress?.Container?.ParentItem;
-                if (parent == null || Il2Cpp.Same(parent, root))
+                if (parent == null || Interop.Same(parent, root))
                     break;
                 root = parent;
             }
@@ -249,9 +273,9 @@ namespace Transmogged
             Inventory inventory = profile?.Inventory;
             if (inventory == null)
                 return false;
-            if (Il2Cpp.Same(root, inventory.Equipment) || Il2Cpp.Same(root, inventory.Stash))
+            if (Interop.Same(root, inventory.Equipment) || Interop.Same(root, inventory.Stash))
                 return true;
-            return (Il2Cpp.Is<InventoryEquipment>(root) || Il2Cpp.Is<Stash>(root))
+            return (Interop.Is<InventoryEquipment>(root) || Interop.Is<Stash>(root))
                    && root.Owner?.TryCast<ItemController>()?.ID == profile.ProfileId;
         }
     }

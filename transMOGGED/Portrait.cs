@@ -14,13 +14,22 @@ namespace Transmogged
     {
         private const int Salt = 0x5A1E7;
 
+#if SPT41
+        // readonly here
+        private static readonly System.Reflection.FieldInfo HashField = AccessTools.Field(typeof(PlayerIconRequest), nameof(PlayerIconRequest.hash));
+
+#endif
         private static Item _source;
 
         public static void Apply(Harmony harmony)
         {
-            // SetPresetIcon(Profile) is inlined into this one on SPT 5.0, and nothing else uses it
+#if SPT5
+            // SetPresetIcon(Profile) is inlined into this one, and nothing else uses it
             harmony.Patch(AccessTools.Method(typeof(TradingPlayerPanel), nameof(TradingPlayerPanel.Set), new[] { typeof(Profile), typeof(Profile.TraderInfo) })
                           ?? throw new MissingMethodException(nameof(TradingPlayerPanel), nameof(TradingPlayerPanel.Set)),
+#else
+            harmony.Patch(AccessTools.Method(typeof(PlayerIconImage), nameof(PlayerIconImage.SetPresetIcon), new[] { typeof(Profile) }),
+#endif
                 prefix: new HarmonyMethod(typeof(Portrait), nameof(ProfilePrefix)),
                 finalizer: new HarmonyMethod(typeof(Portrait), nameof(ProfileFinalizer)));
             harmony.Patch(AccessTools.Method(typeof(PlayerIconImage), nameof(PlayerIconImage.SetPresetIcon),
@@ -34,7 +43,7 @@ namespace Transmogged
 
         private static void ProfileFinalizer() => _source = null;
 
-        // the copy is made just before this, in TradingPlayerPanel.Set
+        // the copy is made just before this, in the method above
         private static void EquipmentPrefix(InventoryEquipment equipment)
         {
             try
@@ -58,7 +67,7 @@ namespace Transmogged
                 int salt = 0;
                 bool any = false;
                 bool ready = true;
-                foreach (Item item in Il2Cpp.SlotItems(equipment))
+                foreach (Item item in Interop.SlotItems(equipment))
                 {
                     if (!Looks.TryGet(item, out string templateId))
                         continue;
@@ -90,7 +99,14 @@ namespace Transmogged
                     return;
                 }
                 if (any)
-                    __instance.hash = unchecked(__instance.hash ^ (Salt + salt * 31));
+                {
+                    int hash = unchecked(__instance.hash ^ (Salt + salt * 31));
+#if SPT5
+                    __instance.hash = hash;
+#else
+                    HashField.SetValue(__instance, hash);
+#endif
+                }
             }
             catch (Exception e)
             {

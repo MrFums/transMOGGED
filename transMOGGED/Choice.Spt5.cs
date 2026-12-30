@@ -66,6 +66,12 @@ namespace Transmogged
 
         public bool Changed => Look != _shown || Look != Looks.Picked(Item, On);
 
+        // undiscovered looks are offered as silhouettes, with a Show all button
+        public static readonly bool Covers = true;
+
+        // what hiding it does, in words
+        public string Hiding => Where;
+
         // what the pick goes on, in words
         public string Where
         {

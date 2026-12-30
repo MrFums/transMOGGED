@@ -2,7 +2,6 @@ using System;
 using System.Linq;
 using System.Reflection;
 using BepInEx;
-using BepInEx.Unity.IL2CPP;
 using EFT;
 using EFT.InventoryLogic;
 using UnityEngine;
@@ -30,7 +29,7 @@ namespace Transmogged
             _resolved = true;
             try
             {
-                if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(Guid, out PluginInfo info) || info.Instance == null)
+                if (!Interop.TryGetPlugin(Guid, out PluginInfo info) || info.Instance == null)
                     return false;
 
                 Type type = info.Instance.GetType();
@@ -78,7 +77,11 @@ namespace Transmogged
             {
                 if (!HasPaint(item) || _fill == null)
                     return false;
+#if SPT5
                 _fill.Invoke(null, new object[] { creator, icon, item, size, false, true });
+#else
+                ((System.Threading.Tasks.Task)_fill.Invoke(null, new object[] { creator, icon, item, size, false, true })).HandleExceptions();
+#endif
                 return true;
             }
             catch (Exception e)

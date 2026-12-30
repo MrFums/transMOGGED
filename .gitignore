@@ -11,6 +11,9 @@ dist/
 
 # Local only: SPT install path, release notes, screenshots and the upload copy
 spt-path.txt
+spt41-path.txt
+fika-path.txt
+fika41-path.txt
 transMOGGED Files/
 transMOGGED_Logo.png
 Assets/

@@ -24,7 +24,7 @@ namespace Transmogged
         private static readonly HashSet<string> Warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // slots of the item being put together whose mod goes on a bone of its own; AttachMods picks the bones right
         // after AssembleMods starts, before anything else is assembled
-        private static readonly Dictionary<IntPtr, Transform> Redirects = new Dictionary<IntPtr, Transform>();
+        private static readonly Dictionary<Ref, Transform> Redirects = new Dictionary<Ref, Transform>();
         // models are pooled: a bone added for one item may be reused by another
         private static readonly HashSet<int> Borrowed = new HashSet<int>();
 
@@ -62,7 +62,7 @@ namespace Transmogged
                         {
                             bone = Borrow(name, root);
                         }
-                        Redirects[slot.Pointer] = bone;
+                        Redirects[Interop.Ptr(slot)] = bone;
                         if (Warned.Add(look.StringId + "|" + slot.ID + "|" + slot.ContainedItem.StringTemplateId))
                             Plugin.Log.LogInfo($"The look {look.StringId} has a {slot.ID} bone for its own mods, so {slot.ContainedItem.StringTemplateId} goes where the real model has it.");
                     }
@@ -86,7 +86,7 @@ namespace Transmogged
         // hands the game the look's bone of its own for a mod the look's slot can't take
         private static void AddBonePrefix(IContainer container, ref Transform bone)
         {
-            if (Redirects.Count == 0 || container == null || !Redirects.Remove(container.Pointer, out Transform own))
+            if (Redirects.Count == 0 || container == null || !Redirects.Remove(Interop.Ptr(container), out Transform own))
                 return;
             if (own != null)
                 bone = own;

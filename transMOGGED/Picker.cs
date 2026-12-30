@@ -4,8 +4,6 @@ using System.Linq;
 using EFT;
 using EFT.InventoryLogic;
 using EFT.UI;
-using Il2CppInterop.Runtime;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using JsonType;
 using TMPro;
 using UnityEngine;
@@ -136,7 +134,7 @@ namespace Transmogged
 
         private void Build(List<ItemTemplate> looks)
         {
-            _root = Il2Cpp.NewObject("transMOGGED.Picker");
+            _root = Interop.NewObject("transMOGGED.Picker");
             UnityEngine.Object.DontDestroyOnLoad(_root);
             var canvas = _root.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -146,7 +144,7 @@ namespace Transmogged
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 1f;
             _root.AddComponent<GraphicRaycaster>();
-            var root = Il2Cpp.Rect(_root);
+            var root = Interop.Rect(_root);
 
             Image dim = Panel(root, "Dim", new Color(0f, 0f, 0f, 0.55f));
             Stretch(dim.rectTransform);
@@ -178,7 +176,7 @@ namespace Transmogged
             {
                 Window = win,
                 Bar = bar.rectTransform,
-                Not = Il2Cpp.Rect(cross),
+                Not = Interop.Rect(cross),
                 Scale = canvas,
                 Moved = position => _windowPosition = position
             };
@@ -190,11 +188,14 @@ namespace Transmogged
 
             Image edge = Panel(b, "SearchEdge", CellEdge);
             Top(edge.rectTransform, 88f, 28f, 12f);
-            const float discovered = 140f, all = 90f;
-            edge.rectTransform.offsetMax = new Vector2(-12f - discovered - all - TabGap - 6f, edge.rectTransform.offsetMax.y);
-            Tab(b, "DISCOVERED ONLY", new Vector2(1f, 1f), new Vector2(-12f - all - TabGap, -88f), discovered,
-                () => !_choice.ShowAll, () => ShowAll(false));
-            Tab(b, "SHOW ALL", new Vector2(1f, 1f), new Vector2(-12f, -88f), all, () => _choice.ShowAll, () => ShowAll(true));
+            if (Choice.Covers)
+            {
+                const float discovered = 140f, all = 90f;
+                edge.rectTransform.offsetMax = new Vector2(-12f - discovered - all - TabGap - 6f, edge.rectTransform.offsetMax.y);
+                Tab(b, "DISCOVERED ONLY", new Vector2(1f, 1f), new Vector2(-12f - all - TabGap, -88f), discovered,
+                    () => !_choice.ShowAll, () => ShowAll(false));
+                Tab(b, "SHOW ALL", new Vector2(1f, 1f), new Vector2(-12f, -88f), all, () => _choice.ShowAll, () => ShowAll(true));
+            }
             Image field = Panel(edge.rectTransform, "Search", new Color32(8, 9, 9, 255));
             Stretch(field.rectTransform, 1f);
             Search(field.rectTransform);
@@ -244,24 +245,24 @@ namespace Transmogged
 
         private RectTransform Grid(RectTransform parent, List<ItemTemplate> looks)
         {
-            var go = Il2Cpp.NewObject("Grid");
-            var rect = Il2Cpp.Rect(go);
+            var go = Interop.NewObject("Grid");
+            var rect = Interop.Rect(go);
             rect.SetParent(parent, false);
             var scroll = go.AddComponent<ScrollRect>();
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 40f;
 
-            var view = Il2Cpp.NewObject("Viewport");
-            _viewport = Il2Cpp.Rect(view);
+            var view = Interop.NewObject("Viewport");
+            _viewport = Interop.Rect(view);
             _viewport.SetParent(rect, false);
             Stretch(_viewport);
             _viewport.offsetMax = new Vector2(-10f, 0f);
             view.AddComponent<RectMask2D>();
             view.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.001f);
 
-            var content = Il2Cpp.NewObject("Content");
-            _content = Il2Cpp.Rect(content);
+            var content = Interop.NewObject("Content");
+            _content = Interop.Rect(content);
             _content.SetParent(_viewport, false);
             _content.anchorMin = new Vector2(0f, 1f);
             _content.anchorMax = new Vector2(1f, 1f);
@@ -328,7 +329,7 @@ namespace Transmogged
         private static void Cover(Tile tile, string name)
         {
             Transform face = tile.Icon.transform.parent;
-            Image stripes = Img(Il2Cpp.Rect(face), "Stripes", Art.Stripes, new Color(0f, 0f, 0f, 0.28f));
+            Image stripes = Img(Interop.Rect(face), "Stripes", Art.Stripes, new Color(0f, 0f, 0f, 0.28f));
             stripes.type = Image.Type.Tiled;
             Stretch(stripes.rectTransform);
             stripes.transform.SetSiblingIndex(tile.Icon.transform.GetSiblingIndex());
@@ -340,7 +341,7 @@ namespace Transmogged
             for (int i = bars.Count - 1; i >= 0 && right < room; i--)
             {
                 float width = Math.Min(bars[i] * letter, room - right + 5f);
-                Image bar = Img(Il2Cpp.Rect(face), "Name", null, Art.Redacted);
+                Image bar = Img(Interop.Rect(face), "Name", null, Art.Redacted);
                 Place(bar.rectTransform, Vector2.one, new Vector2(-right, -5f), new Vector2(width, 9f), Vector2.one);
                 tile.Cover.Add(bar.gameObject);
                 right += width + space;
@@ -379,8 +380,7 @@ namespace Transmogged
             button.transition = Selectable.Transition.None;
             button.OnClick(() => Select(tile));
             var hover = edge.gameObject.AddComponent<HoverTrigger>();
-            hover.add_OnHoverStart((Action<PointerEventData>)(_ => Paint(tile, true)));
-            hover.add_OnHoverEnd((Action<PointerEventData>)(_ => Paint(tile, false)));
+            hover.OnHover(() => Paint(tile, true), () => Paint(tile, false));
             return tile;
         }
 
@@ -419,7 +419,7 @@ namespace Transmogged
             string name = look == null ? "" : Rules.Name(look).ToUpperInvariant();
             if (_state != null)
                 _state.text = picked == Looks.Hidden
-                    ? $"HIDDEN   <color=#6E706E>Not shown on your character. {where}</color>"
+                    ? $"HIDDEN   <color=#6E706E>Not shown on your character. {_choice.Hiding}</color>"
                     : look == null
                     ? $"ITS OWN LOOK   <color=#6E706E>{(where.Length > 0 ? where : "Only the look changes. Stats, weight and everything else stay the real item's.")}</color>"
                     : Rules.Fits(_item, look)
@@ -460,7 +460,8 @@ namespace Transmogged
                     shown++;
             }
             if (_count != null)
-                _count.text = total == 0 ? "" : _needle.Length > 0 ? $"{shown} OF {total} LOOKS" : $"{discovered} OF {total} DISCOVERED";
+                _count.text = total == 0 ? "" : _needle.Length > 0 ? $"{shown} OF {total} LOOKS"
+                    : Choice.Covers ? $"{discovered} OF {total} DISCOVERED" : $"{total} LOOKS";
             if (_none != null)
                 _none.text = shown > 0 ? ""
                     : total == 0 ? "NOTHING ELSE FITS WHERE THIS SITS\n<size=12>Parts only take looks that could really go in the same slot, with room for everything mounted on them.</size>"
@@ -471,14 +472,14 @@ namespace Transmogged
         {
             if (_viewport == null)
                 return;
-            var corners = new Il2CppStructArray<Vector3>(4);
+            var corners = Interop.Vectors(4);
             _viewport.GetWorldCorners(corners);
             float top = corners[1].y, bottom = corners[0].y;
             foreach (Tile tile in _tiles)
             {
                 if (tile.Look == null || tile.Requested || !tile.Go.activeInHierarchy)
                     continue;
-                (Il2Cpp.Rect(tile.Go)).GetWorldCorners(corners);
+                (Interop.Rect(tile.Go)).GetWorldCorners(corners);
                 if (corners[0].y > top || corners[1].y < bottom)
                     continue;
                 tile.Requested = true;
@@ -489,8 +490,8 @@ namespace Transmogged
 
         private void Search(RectTransform field)
         {
-            var area = Il2Cpp.NewObject("Text Area");
-            var areaRect = Il2Cpp.Rect(area);
+            var area = Interop.NewObject("Text Area");
+            var areaRect = Interop.Rect(area);
             areaRect.SetParent(field, false);
             Stretch(areaRect);
             areaRect.offsetMin = new Vector2(10f, 2f);
@@ -518,7 +519,7 @@ namespace Transmogged
             input.caretColor = TextMain;
             input.caretWidth = 2;
             input.selectionColor = new Color(0.5f, 0.5f, 0.45f, 0.5f);
-            input.onValueChanged.AddListener((Action<string>)Search);
+            input.OnChange(Search);
             field.gameObject.SetActive(true);
         }
 
@@ -606,7 +607,7 @@ namespace Transmogged
 
         private static Image Img(RectTransform parent, string name, Sprite sprite, Color color)
         {
-            var go = Il2Cpp.NewObject(name);
+            var go = Interop.NewObject(name);
             go.transform.SetParent(parent, false);
             var image = go.AddComponent<Image>();
             image.sprite = sprite;
@@ -617,7 +618,7 @@ namespace Transmogged
 
         private TextMeshProUGUI Text(RectTransform parent, string value, float size, Color color, TextAlignmentOptions align)
         {
-            var go = Il2Cpp.NewObject("Text");
+            var go = Interop.NewObject("Text");
             go.transform.SetParent(parent, false);
             var text = go.AddComponent<TextMeshProUGUI>();
             if (_font != null)
@@ -673,7 +674,7 @@ namespace Transmogged
     internal static class SelectionBox
     {
         private static bool _looked;
-        private static Il2CppSystem.Type _drawer;
+        private static Type _drawer;
 
         public static void Allow(bool allowed)
         {
@@ -682,12 +683,11 @@ namespace Transmogged
                 if (!_looked)
                 {
                     _looked = true;
-                    Type drawer = Il2Cpp.FindType("Tyfon.UIFixes", "UIFixes.DrawMultiSelect");
-                    _drawer = drawer != null ? Il2CppType.From(drawer, false) : null;
+                    _drawer = Interop.FindType("Tyfon.UIFixes", "UIFixes.DrawMultiSelect");
                 }
                 if (_drawer == null)
                     return;
-                foreach (UnityEngine.Object drawer in Resources.FindObjectsOfTypeAll(_drawer))
+                foreach (UnityEngine.Object drawer in Interop.AllOf(_drawer))
                 {
                     Behaviour behaviour = drawer.TryCast<Behaviour>();
                     if (behaviour != null)
@@ -734,7 +734,7 @@ namespace Transmogged
                 return;
 
             float scale = Scale.scaleFactor;
-            Vector2 room = (Il2Cpp.Rect(Scale).rect.size - Window.rect.size) / 2f;
+            Vector2 room = (Interop.Rect(Scale).rect.size - Window.rect.size) / 2f;
             Vector2 position = Window.anchoredPosition + (mouse - _last) / scale;
             _last = mouse;
             Window.anchoredPosition = new Vector2(Mathf.Clamp(position.x, -room.x, room.x), Mathf.Clamp(position.y, -room.y, room.y));

@@ -11,7 +11,6 @@ using EFT.AssetsManager;
 using EFT.InventoryLogic;
 using EFT.UI.WeaponModding;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace Transmogged
@@ -24,7 +23,7 @@ namespace Transmogged
         private static readonly Dictionary<string, float> FailedUntil = new Dictionary<string, float>();
         private static readonly List<DependencyGraph<IEasyBundle>.Token> Held = new List<DependencyGraph<IEasyBundle>.Token>();
         // by address: the game hands out a new wrapper for the same window every time
-        private static readonly Dictionary<IntPtr, KeyValuePair<WeaponPreview, Item>> Previews = new Dictionary<IntPtr, KeyValuePair<WeaponPreview, Item>>();
+        private static readonly Dictionary<Ref, KeyValuePair<WeaponPreview, Item>> Previews = new Dictionary<Ref, KeyValuePair<WeaponPreview, Item>>();
         private static readonly List<Load> Loads = new List<Load>();
         private static readonly Queue<ResourceKey> Wanted = new Queue<ResourceKey>();
         private static readonly HashSet<string> Dirty = new HashSet<string>();
@@ -35,7 +34,7 @@ namespace Transmogged
         private sealed class Load
         {
             public string Path;
-            public Il2CppSystem.Threading.Tasks.Task Task;
+            public GameTask Task;
             public DependencyGraph<IEasyBundle>.Token Token;
         }
 
@@ -82,7 +81,7 @@ namespace Transmogged
                     postfix: new HarmonyMethod(typeof(Visuals), nameof(CullingPostfix))));
 
             // Fika culls bodies on its own. Found by name: a Fika type in this assembly breaks WTT's GetTypes()
-            Type corpseCulling = Il2Cpp.FindType("Fika.Core", "Fika.Core.Main.ObservedClasses.ObservedCorpseCulling");
+            Type corpseCulling = Interop.FindType("Fika.Core", "Fika.Core.Main.ObservedClasses.ObservedCorpseCulling");
             if (corpseCulling != null)
             {
                 Plugin.Try("hook Fika's body culling, hidden gear on bodies shows when they come into view", () =>
@@ -267,7 +266,7 @@ namespace Transmogged
                 renderer.forceRenderingOff = !on;
         }
 
-        private static void PrefabPathsPostfix(Profile __instance, ref Il2CppSystem.Collections.Generic.IEnumerable<ResourceKey> __result)
+        private static void PrefabPathsPostfix(Profile __instance, ref GameLists.IEnumerable<ResourceKey> __result)
         {
             try
             {
@@ -276,12 +275,12 @@ namespace Transmogged
                 List<ResourceKey> looks = LookResources(__instance);
                 if (looks.Count == 0)
                     return;
-                var all = new Il2CppSystem.Collections.Generic.List<ResourceKey>();
-                foreach (ResourceKey key in Il2Cpp.Items(__result))
+                var all = new GameLists.List<ResourceKey>();
+                foreach (ResourceKey key in Interop.Items(__result))
                     all.Add(key);
                 foreach (ResourceKey key in looks)
                     all.Add(key);
-                __result = all.Cast<Il2CppSystem.Collections.Generic.IEnumerable<ResourceKey>>();
+                __result = all.Cast<GameLists.IEnumerable<ResourceKey>>();
             }
             catch (Exception e)
             {
@@ -298,7 +297,7 @@ namespace Transmogged
 
             string id = profile.ProfileId;
             var templates = new HashSet<string>();
-            foreach (Item item in Il2Cpp.AllItems(equipment))
+            foreach (Item item in Interop.AllItems(equipment))
             {
                 if (Looks.TryGetFor(id, item, out string templateId))
                     templates.Add(templateId);
@@ -310,7 +309,7 @@ namespace Transmogged
             {
                 ItemTemplate look = Rules.Template(templateId);
                 if (Rules.HasModel(look))
-                    keys.AddRange(Il2Cpp.Items(look.AllResources));
+                    keys.AddRange(Interop.Items(look.AllResources));
             }
             return keys;
         }
@@ -334,10 +333,10 @@ namespace Transmogged
             {
                 Item original = __instance?.OriginalInventory?.Inventory?.Equipment;
                 Item copy = __instance?.ShootingRangeInventory?.Inventory?.Equipment;
-                if (original == null || copy == null || Il2Cpp.Same(original, copy))
+                if (original == null || copy == null || Interop.Same(original, copy))
                     return;
                 Looks.Link(original, copy);
-                foreach (Item item in Il2Cpp.AllItems(copy))
+                foreach (Item item in Interop.AllItems(copy))
                     Dirty.Add(item.Id);
             }
             catch (Exception e)
@@ -351,9 +350,9 @@ namespace Transmogged
             if (__instance == null)
                 return;
             if (item == null)
-                Previews.Remove(__instance.Pointer);
+                Previews.Remove(Interop.Ptr(__instance));
             else
-                Previews[__instance.Pointer] = new KeyValuePair<WeaponPreview, Item>(__instance, item);
+                Previews[Interop.Ptr(__instance)] = new KeyValuePair<WeaponPreview, Item>(__instance, item);
         }
 
         public static bool Ready(ResourceKey key)
@@ -364,7 +363,7 @@ namespace Transmogged
             ObjectsFactory.Pools pools = Singleton<ObjectsFactory>.Instance.GetPools(ObjectsFactory.PoolsCategory.Raid);
             if (pools != null && pools.PoolsDictionary.TryGetValue(key, out ObjectsFactory.Pools.AssetPoolData data) && data?.Source != null)
             {
-                Il2CppSystem.Threading.Tasks.Task task = data.Source.Task;
+                GameTask task = data.Source.Task;
                 if (!task.IsCompleted)
                     return false;
                 if (!task.IsFaulted && !task.IsCanceled)
@@ -380,16 +379,16 @@ namespace Transmogged
             var nodes = Singleton<IEasyAssets>.Instance.System?.Nodes;
             if (nodes == null || !nodes.TryGetValue(path, out Node<IEasyBundle> node))
                 return false;
-            return Loaded(node, new HashSet<IntPtr>());
+            return Loaded(node, new HashSet<Ref>());
         }
 
-        private static bool Loaded(Node<IEasyBundle> node, HashSet<IntPtr> seen)
+        private static bool Loaded(Node<IEasyBundle> node, HashSet<Ref> seen)
         {
-            if (node == null || !seen.Add(node.Pointer))
+            if (node == null || !seen.Add(Interop.Ptr(node)))
                 return true;
             if (node.Data?.LoadState?.Value != ELoadState.Loaded)
                 return false;
-            Il2CppReferenceArray<Node<IEasyBundle>> dependencies = node.Dependencies;
+            var dependencies = node.Dependencies;
             return dependencies == null || dependencies.All(d => Loaded(d, seen));
         }
 
@@ -443,10 +442,10 @@ namespace Transmogged
                 ObjectsFactory factory = Singleton<ObjectsFactory>.Instance;
                 if (factory.GetPools(ObjectsFactory.PoolsCategory.Raid) != null)
                 {
-                    var keys = new Il2CppSystem.Collections.Generic.List<ResourceKey>();
+                    var keys = new GameLists.List<ResourceKey>();
                     keys.Add(key);
                     load.Task = factory.LoadBundlesAndCreatePools(ObjectsFactory.PoolsCategory.Raid, ObjectsFactory.AssemblyType.Local,
-                        keys.Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(), JobYieldPriority.General);
+                        keys.Cast<GameLists.ICollection<ResourceKey>>(), JobYieldPriority.General);
                 }
                 else
                 {
@@ -522,7 +521,7 @@ namespace Transmogged
                 }
             }
 
-            foreach (KeyValuePair<IntPtr, KeyValuePair<WeaponPreview, Item>> entry in Previews.ToList())
+            foreach (KeyValuePair<Ref, KeyValuePair<WeaponPreview, Item>> entry in Previews.ToList())
             {
                 WeaponPreview preview = entry.Value.Key;
                 Item item = entry.Value.Value;
@@ -550,7 +549,7 @@ namespace Transmogged
 
         private static bool Touches(Item item, HashSet<string> ids)
         {
-            foreach (Item each in Il2Cpp.SlotItems(item))
+            foreach (Item each in Interop.SlotItems(item))
             {
                 if (ids == null ? Looks.TryGet(each, out _) : ids.Contains(each.Id))
                     return true;

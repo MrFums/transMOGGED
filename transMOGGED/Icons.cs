@@ -28,8 +28,12 @@ namespace Transmogged
         {
             harmony.Patch(AccessTools.Method(typeof(ItemViewFactory), nameof(ItemViewFactory.LoadItemIcon)),
                 prefix: new HarmonyMethod(typeof(Icons), nameof(LoadPrefix)));
-            // CloneVisibleItem itself is inlined into its callers on SPT 5.0
+#if SPT5
+            // CloneVisibleItem itself is inlined into its callers
             harmony.Patch(AccessTools.Method(typeof(ItemExtensions), nameof(ItemExtensions.CloneItemInternal)).MakeGenericMethod(typeof(Item)),
+#else
+            harmony.Patch(AccessTools.Method(typeof(ItemExtensions), nameof(ItemExtensions.CloneVisibleItem)).MakeGenericMethod(typeof(Item)),
+#endif
                 postfix: new HarmonyMethod(typeof(Icons), nameof(ClonePostfix)));
         }
 
@@ -122,13 +126,22 @@ namespace Transmogged
             if (creator.TryGetCachedIcon(hash, out ItemIcon cached) && (inRaid || !cached.IsGeneratedInRaid))
                 return cached;
 
+#if SPT5
             var icon = new ItemIcon(hash, inRaid);
+#else
+            var icon = new ItemIcon(hash) { IsGeneratedInRaid = inRaid };
+#endif
             IntVec2 size = ItemViewFactory.GetCellPixelSize(item.CalculateCellSize());
             _rendering = item;
             try
             {
                 if (!Camo.FillIcon(creator, icon, item, size))
-                    creator.FillIconWithNewSpriteAsync(icon, item, size, false, true);
+                {
+                    var drawing = creator.FillIconWithNewSpriteAsync(icon, item, size, false, true);
+#if SPT41
+                    drawing.HandleExceptions();
+#endif
+                }
             }
             finally
             {
@@ -153,7 +166,7 @@ namespace Transmogged
         {
             try
             {
-                if (_rendering != null && Il2Cpp.Same(_rendering, originalItem))
+                if (_rendering != null && Interop.Same(_rendering, originalItem))
                     Looks.Link(originalItem, __result);
             }
             catch (Exception e)

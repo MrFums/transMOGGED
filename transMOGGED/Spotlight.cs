@@ -5,8 +5,6 @@ using EFT.InventoryLogic;
 using EFT.UI;
 using EFT;
 using TMPro;
-using Il2CppInterop.Runtime;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine.UI;
 using UnityEngine;
 
@@ -47,7 +45,7 @@ namespace Transmogged
             Transform parent = anchor != null ? anchor.parent : null;
             if (parent == null)
                 return;
-            var preview = panel._cameraImage != null ? Il2Cpp.Rect(panel._cameraImage) : null;
+            var preview = panel._cameraImage != null ? Interop.Rect(panel._cameraImage) : null;
             Remove(panel);
 
             if (!Plugin.Enabled.Value)
@@ -58,10 +56,10 @@ namespace Transmogged
 
             TextMeshProUGUI like = panel.GetComponentInChildren<TextMeshProUGUI>(true);
             TMP_FontAsset font = like != null ? like.font : null;
-            bool floating = Il2Cpp.Is<Weapon>(item) && preview != null;
+            bool floating = Interop.Is<Weapon>(item) && preview != null;
 
-            var card = Il2Cpp.NewObject(CardName);
-            var rect = Il2Cpp.Rect(card);
+            var card = Interop.NewObject(CardName);
+            var rect = Interop.Rect(card);
             if (floating)
             {
                 rect.SetParent(preview, false);
@@ -179,8 +177,8 @@ namespace Transmogged
 
         private static RectTransform Line(RectTransform parent, string name, float height, float spacing)
         {
-            var go = Il2Cpp.NewObject(name);
-            var rect = Il2Cpp.Rect(go);
+            var go = Interop.NewObject(name);
+            var rect = Interop.Rect(go);
             rect.SetParent(parent, false);
             var layout = go.AddComponent<HorizontalLayoutGroup>();
             layout.spacing = spacing;
@@ -197,7 +195,7 @@ namespace Transmogged
 
         private static Image Icon(RectTransform parent, Sprite sprite, Color color, float width, float height)
         {
-            var go = Il2Cpp.NewObject("Icon");
+            var go = Interop.NewObject("Icon");
             go.transform.SetParent(parent, false);
             var image = go.AddComponent<Image>();
             image.sprite = sprite;
@@ -212,7 +210,7 @@ namespace Transmogged
 
         private static void Text(RectTransform parent, string value, TMP_FontAsset font, float fontSize, Color color, FontStyles style, float flexible)
         {
-            var go = Il2Cpp.NewObject("Text");
+            var go = Interop.NewObject("Text");
             go.transform.SetParent(parent, false);
             var text = go.AddComponent<TextMeshProUGUI>();
             if (font != null)
@@ -315,15 +313,15 @@ namespace Transmogged
             if (_blocker != null)
                 return;
 
-            _blocker = Il2Cpp.NewObject("transMOGGED.Blocker");
+            _blocker = Interop.NewObject("transMOGGED.Blocker");
             UnityEngine.Object.DontDestroyOnLoad(_blocker);
             var canvas = _blocker.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 30000;
             _blocker.AddComponent<GraphicRaycaster>();
 
-            var panel = Il2Cpp.NewObject("Panel");
-            var rect = Il2Cpp.Rect(panel);
+            var panel = Interop.NewObject("Panel");
+            var rect = Interop.Rect(panel);
             rect.SetParent(_blocker.transform, false);
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
@@ -356,7 +354,7 @@ namespace Transmogged
             GUI.depth = -1000;
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Scale, Scale, 1f));
-            _draw ??= DelegateSupport.ConvertDelegate<GUI.WindowFunction>((Action<int>)Guarded);
+            _draw ??= Interop.WindowFunction(Guarded);
             _window = GUI.Window(0x7A4D06, _window, _draw, "transMOGGED", _windowStyle);
             GUI.matrix = old;
         }
@@ -380,7 +378,7 @@ namespace Transmogged
             }
         }
 
-        private static Il2CppReferenceArray<GUILayoutOption> Size(params GUILayoutOption[] options) => options;
+        private static LayoutOptions Size(params GUILayoutOption[] options) => options;
 
         private void Draw()
         {
@@ -402,10 +400,13 @@ namespace Transmogged
             GUILayout.BeginHorizontal(Size());
             GUILayout.Label("Search", Size(GUILayout.Width(50f)));
             _search = GUILayout.TextField(_search ?? "", Size(GUILayout.ExpandWidth(true)));
-            if (GUILayout.Button("Discovered only", _choice.ShowAll ? _tile : _tileSelected, Size(GUILayout.Width(120f))))
-                _choice.ShowAll = false;
-            if (GUILayout.Button("Show all", _choice.ShowAll ? _tileSelected : _tile, Size(GUILayout.Width(80f))))
-                _choice.ShowAll = true;
+            if (Choice.Covers)
+            {
+                if (GUILayout.Button("Discovered only", _choice.ShowAll ? _tile : _tileSelected, Size(GUILayout.Width(120f))))
+                    _choice.ShowAll = false;
+                if (GUILayout.Button("Show all", _choice.ShowAll ? _tileSelected : _tile, Size(GUILayout.Width(80f))))
+                    _choice.ShowAll = true;
+            }
             GUILayout.EndHorizontal();
             Filter();
 

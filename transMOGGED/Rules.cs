@@ -4,7 +4,6 @@ using System.Linq;
 using Comfort.Common;
 using EFT;
 using EFT.InventoryLogic;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 namespace Transmogged
 {
@@ -63,8 +62,8 @@ namespace Transmogged
             public HashSet<string> Out;
         }
 
-        private static readonly Dictionary<IntPtr, Facts> Known = new Dictionary<IntPtr, Facts>();
-        private static readonly Dictionary<IntPtr, Allows> Filters = new Dictionary<IntPtr, Allows>();
+        private static readonly Dictionary<Ref, Facts> Known = new Dictionary<Ref, Facts>();
+        private static readonly Dictionary<Ref, Allows> Filters = new Dictionary<Ref, Allows>();
         private static readonly Dictionary<string, ItemTemplate> ById = new Dictionary<string, ItemTemplate>();
         private static readonly Dictionary<Kind, List<ItemTemplate>> ByKind = new Dictionary<Kind, List<ItemTemplate>>();
         private static readonly HashSet<string> Empty = new HashSet<string>();
@@ -88,7 +87,7 @@ namespace Transmogged
 
         private static Facts Of(ItemTemplate t)
         {
-            if (Known.TryGetValue(t.Pointer, out Facts facts))
+            if (Known.TryGetValue(Interop.Ptr(t), out Facts facts))
                 return facts;
 
             var nodes = new HashSet<string>();
@@ -101,52 +100,52 @@ namespace Transmogged
                 Id = t.StringId,
                 Path = t.Prefab?.path,
                 Kind = t.Parent?.StringId == BeltParent ? Kind.Belt : Sort(t),
-                Family = Il2Cpp.Is<NightVisionTemplate>(t) || Il2Cpp.Is<ThermalVisionTemplate>(t) ? 1 : Il2Cpp.Is<MountTemplate>(t) ? 2 : 0,
+                Family = Interop.Is<NightVisionTemplate>(t) || Interop.Is<ThermalVisionTemplate>(t) ? 1 : Interop.Is<MountTemplate>(t) ? 2 : 0,
                 Nodes = nodes
             };
-            Known[t.Pointer] = facts;
+            Known[Interop.Ptr(t)] = facts;
             return facts;
         }
 
         private static Kind Sort(ItemTemplate t)
         {
-            if (Il2Cpp.Is<ModTemplate>(t))
+            if (Interop.Is<ModTemplate>(t))
             {
-                if (Il2Cpp.Is<SilencerTemplate>(t)) return Kind.Suppressor;
-                if (Il2Cpp.Is<MuzzleModTemplate>(t)) return Kind.Muzzle;
-                if (Il2Cpp.Is<StockTemplate>(t)) return Kind.Stock;
-                if (Il2Cpp.Is<PistolGripTemplate>(t)) return Kind.PistolGrip;
-                if (Il2Cpp.Is<ForegripTemplate>(t)) return Kind.Foregrip;
-                if (Il2Cpp.Is<HandguardTemplate>(t)) return Kind.Handguard;
-                if (Il2Cpp.Is<ReceiverTemplate>(t)) return Kind.Receiver;
-                if (Il2Cpp.Is<GasblockTemplate>(t)) return Kind.GasBlock;
-                if (Il2Cpp.Is<ChargeTemplate>(t)) return Kind.ChargingHandle;
-                if (Il2Cpp.Is<BarrelTemplate>(t)) return Kind.Barrel;
-                if (Il2Cpp.Is<MountTemplate>(t)) return Kind.Mount;
-                if (Il2Cpp.Is<RailCoversTemplate>(t)) return Kind.RailCover;
-                if (Il2Cpp.Is<IronSightTemplate>(t)) return Kind.IronSight;
-                if (Il2Cpp.Is<CylinderMagazineTemplate>(t)) return Kind.None;
-                if (Il2Cpp.Is<MagazineTemplate>(t)) return Kind.Magazine;
-                if (Il2Cpp.Is<NightVisionTemplate>(t) || Il2Cpp.Is<ThermalVisionTemplate>(t)) return Kind.HelmetPart;
+                if (Interop.Is<SilencerTemplate>(t)) return Kind.Suppressor;
+                if (Interop.Is<MuzzleModTemplate>(t)) return Kind.Muzzle;
+                if (Interop.Is<StockTemplate>(t)) return Kind.Stock;
+                if (Interop.Is<PistolGripTemplate>(t)) return Kind.PistolGrip;
+                if (Interop.Is<ForegripTemplate>(t)) return Kind.Foregrip;
+                if (Interop.Is<HandguardTemplate>(t)) return Kind.Handguard;
+                if (Interop.Is<ReceiverTemplate>(t)) return Kind.Receiver;
+                if (Interop.Is<GasblockTemplate>(t)) return Kind.GasBlock;
+                if (Interop.Is<ChargeTemplate>(t)) return Kind.ChargingHandle;
+                if (Interop.Is<BarrelTemplate>(t)) return Kind.Barrel;
+                if (Interop.Is<MountTemplate>(t)) return Kind.Mount;
+                if (Interop.Is<RailCoversTemplate>(t)) return Kind.RailCover;
+                if (Interop.Is<IronSightTemplate>(t)) return Kind.IronSight;
+                if (Interop.Is<CylinderMagazineTemplate>(t)) return Kind.None;
+                if (Interop.Is<MagazineTemplate>(t)) return Kind.Magazine;
+                if (Interop.Is<NightVisionTemplate>(t) || Interop.Is<ThermalVisionTemplate>(t)) return Kind.HelmetPart;
                 return Kind.None;
             }
-            if (Il2Cpp.Is<SearchableItemTemplate>(t))
+            if (Interop.Is<SearchableItemTemplate>(t))
             {
-                if (Il2Cpp.Is<VestTemplate>(t)) return Kind.Rig;
-                if (Il2Cpp.Is<BackpackTemplate>(t)) return Kind.Backpack;
+                if (Interop.Is<VestTemplate>(t)) return Kind.Rig;
+                if (Interop.Is<BackpackTemplate>(t)) return Kind.Backpack;
                 return Kind.None;
             }
-            if (!Il2Cpp.Is<EquipmentTemplate>(t))
+            if (!Interop.Is<EquipmentTemplate>(t))
                 return Kind.None;
-            if (Il2Cpp.Is<HeadwearTemplate>(t)) return Kind.Headwear;
-            if (Il2Cpp.Is<ArmorTemplate>(t)) return Kind.BodyArmor;
-            if (Il2Cpp.Is<FaceCoverTemplate>(t)) return Kind.FaceCover;
-            if (Il2Cpp.Is<VisorsTemplate>(t)) return Kind.Eyewear;
-            if (Il2Cpp.Is<HeadphonesTemplate>(t)) return Kind.Headset;
-            if (Il2Cpp.Is<ArmBandTemplate>(t)) return Kind.Armband;
-            if (Il2Cpp.Is<ArmorPlateTemplate>(t)) return Kind.None;
+            if (Interop.Is<HeadwearTemplate>(t)) return Kind.Headwear;
+            if (Interop.Is<ArmorTemplate>(t)) return Kind.BodyArmor;
+            if (Interop.Is<FaceCoverTemplate>(t)) return Kind.FaceCover;
+            if (Interop.Is<VisorsTemplate>(t)) return Kind.Eyewear;
+            if (Interop.Is<HeadphonesTemplate>(t)) return Kind.Headset;
+            if (Interop.Is<ArmBandTemplate>(t)) return Kind.Armband;
+            if (Interop.Is<ArmorPlateTemplate>(t)) return Kind.None;
             // what's left of armored equipment: ear pieces and face shields that go on helmets
-            return Il2Cpp.Is<ArmoredEquipmentTemplate>(t) ? Kind.HelmetPart : Kind.None;
+            return Interop.Is<ArmoredEquipmentTemplate>(t) ? Kind.HelmetPart : Kind.None;
         }
 
         // the same for the same text every time the game runs, which C#'s own isn't: the game keeps some pictures on disk
@@ -177,7 +176,7 @@ namespace Transmogged
             Facts facts = Of(template);
             if (facts.Kind == Kind.Mount && Host(item) is Item host && IsGear(KindOf(host.Template)))
                 return Kind.HelmetPart;
-            if (facts.Kind == Kind.HelmetPart && facts.Family == 1 && Il2Cpp.Is<Weapon>(Host(item)))
+            if (facts.Kind == Kind.HelmetPart && facts.Family == 1 && Interop.Is<Weapon>(Host(item)))
                 return Kind.None;
             return facts.Kind;
         }
@@ -190,9 +189,9 @@ namespace Transmogged
             for (int depth = 0; depth < 32; depth++)
             {
                 Item parent = current.CurrentAddress?.Container?.ParentItem;
-                if (parent == null || Il2Cpp.Same(parent, current))
+                if (parent == null || Interop.Same(parent, current))
                     return null;
-                if (!Il2Cpp.Is<Mod>(parent))
+                if (!Interop.Is<Mod>(parent))
                     return parent;
                 current = parent;
             }
@@ -220,7 +219,7 @@ namespace Transmogged
             return ById.TryGetValue(id, out ItemTemplate t) ? t : null;
         }
 
-        private static IntPtr _indexed;
+        private static Ref _indexed;
         private static int _indexedCount;
 
         // The game's own table is keyed by a struct, which isn't safe to look things up by from here. It's made again
@@ -231,7 +230,7 @@ namespace Transmogged
             if (templates == null)
                 return;
             int count = templates.Count;
-            if (templates.Pointer == _indexed && count == _indexedCount)
+            if (Interop.Ptr(templates).Equals(_indexed) && count == _indexedCount)
                 return;
 
             ById.Clear();
@@ -242,7 +241,7 @@ namespace Transmogged
                 if (!string.IsNullOrEmpty(id))
                     ById[id] = t;
             }
-            _indexed = templates.Pointer;
+            _indexed = Interop.Ptr(templates);
             _indexedCount = count;
         }
 
@@ -251,7 +250,7 @@ namespace Transmogged
         public static bool Fits(Item item, ItemTemplate look)
         {
             ItemTemplate own = item?.Template;
-            if (own == null || !HasModel(look) || Il2Cpp.Same(look, own) || Of(look).Id == Of(own).Id)
+            if (own == null || !HasModel(look) || Interop.Same(look, own) || Of(look).Id == Of(own).Id)
                 return false;
             Kind kind = KindOf(item);
             if (kind == Kind.None || !LooksLike(kind, look) || !Plugin.KindEnabled(kind))
@@ -262,7 +261,7 @@ namespace Transmogged
             if (kind == Kind.Magazine && !SameMagazine(own, look))
                 return false;
 
-            Il2CppReferenceArray<ItemFilter> filters = item.CurrentAddress?.Container?.TryCast<Slot>()?.Filters;
+            ItemFilters filters = item.CurrentAddress?.Container?.TryCast<Slot>()?.Filters;
             if (filters != null && filters.Length > 0 && !Allowed(filters, look))
                 return false;
 
@@ -270,7 +269,7 @@ namespace Transmogged
             // Gear borrows the bone from its real model when the look has none (see Bones).
             if (!IsGear(kind))
             {
-                Il2CppReferenceArray<Slot> lookSlots = null;
+                Slots lookSlots = null;
                 foreach (Slot slot in FilledSlots(item))
                 {
                     lookSlots ??= look.TryCast<CompoundItemTemplate>()?.Slots;
@@ -281,7 +280,7 @@ namespace Transmogged
             return true;
         }
 
-        private static Slot Named(Il2CppReferenceArray<Slot> slots, string id)
+        private static Slot Named(Slots slots, string id)
         {
             if (slots == null)
                 return null;
@@ -297,13 +296,13 @@ namespace Transmogged
         public static List<Slot> FilledSlots(Item item)
         {
             var filled = new List<Slot>();
-            Il2CppReferenceArray<Slot> slots = item?.TryCast<CompoundItem>()?.Slots;
+            Slots slots = item?.TryCast<CompoundItem>()?.Slots;
             if (slots == null)
                 return filled;
             foreach (Slot slot in slots)
             {
                 Item mod = slot?.ContainedItem;
-                if (mod != null && !Il2Cpp.Is<ArmorSlot>(slot) && !Il2Cpp.Is<ArmorPlate>(mod))
+                if (mod != null && !Interop.Is<ArmorSlot>(slot) && !Interop.Is<ArmorPlate>(mod))
                     filled.Add(slot);
             }
             return filled;
@@ -319,7 +318,7 @@ namespace Transmogged
             Slot own = Named(look?.TryCast<CompoundItemTemplate>()?.Slots, slotId);
             if (own == null || mod?.Template == null)
                 return false;
-            Il2CppReferenceArray<ItemFilter> filters = own.Filters;
+            ItemFilters filters = own.Filters;
             return filters == null || filters.Length == 0 || Allowed(filters, mod.Template);
         }
 
@@ -337,11 +336,11 @@ namespace Transmogged
             return Rounds(rounds).Overlaps(Rounds(lookRounds));
         }
 
-        private static StackSlot First(Il2CppReferenceArray<StackSlot> slots) => slots == null || slots.Length == 0 ? null : slots[0];
+        private static StackSlot First(StackSlots slots) => slots == null || slots.Length == 0 ? null : slots[0];
 
         private static HashSet<string> Rounds(StackSlot slot)
         {
-            Il2CppReferenceArray<ItemFilter> filters = slot.Filters;
+            ItemFilters filters = slot.Filters;
             if (filters == null || filters.Length == 0)
                 return Empty;
             if (filters.Length == 1)
@@ -354,14 +353,14 @@ namespace Transmogged
 
         private static Allows Of(ItemFilter filter)
         {
-            if (Filters.TryGetValue(filter.Pointer, out Allows allows))
+            if (Filters.TryGetValue(Interop.Ptr(filter), out Allows allows))
                 return allows;
             allows = new Allows { Filter = filter, In = Ids(filter.Filter), Out = Ids(filter.ExcludedFilter) };
-            Filters[filter.Pointer] = allows;
+            Filters[Interop.Ptr(filter)] = allows;
             return allows;
         }
 
-        private static HashSet<string> Ids(Il2CppReferenceArray<MongoID> ids)
+        private static HashSet<string> Ids(MongoIds ids)
         {
             if (ids == null || ids.Length == 0)
                 return Empty;
@@ -371,7 +370,7 @@ namespace Transmogged
             return set;
         }
 
-        private static bool Allowed(Il2CppReferenceArray<ItemFilter> filters, ItemTemplate t)
+        private static bool Allowed(ItemFilters filters, ItemTemplate t)
         {
             HashSet<string> nodes = Of(t).Nodes;
             foreach (ItemFilter filter in filters)
@@ -385,15 +384,16 @@ namespace Transmogged
             return false;
         }
 
-        // every look the item can take, discovered or not
+        // every look the item can take. On SPT 5.0 also the undiscovered ones, the picker covers those.
         public static List<ItemTemplate> Candidates(Item item)
         {
             Kind kind = KindOf(item);
             if (kind == Kind.None)
                 return new List<ItemTemplate>();
 
-            // of items that look the same, one you've discovered stands for all
             string own = PathOf(item.Template) ?? "";
+#if SPT5
+            // of items that look the same, one you've discovered stands for all
             var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var fitting = All(kind).Where(t => Fits(item, t) && !string.Equals(PathOf(t), own, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (ItemTemplate t in fitting)
@@ -405,10 +405,20 @@ namespace Transmogged
             return fitting
                 .Where(t => (!known.Contains(PathOf(t)) || Discovered(t)) && seen.Add(PathOf(t)))
                 .ToList();
+#else
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { own };
+            return All(kind)
+                .Where(t => Fits(item, t) && (!Plugin.ExaminedOnly.Value || Discovered(t)) && seen.Add(PathOf(t)))
+                .ToList();
+#endif
         }
 
         public static bool Discovered(ItemTemplate t) =>
+#if SPT5
             t.ExaminedByDefault || Menu.Session?.Profile?.Encyclopedia?.Examined(t) == true;
+#else
+            t.ExaminedByDefault || Menu.Session?.Profile?.Encyclopedia?.ContainsKey(t._id) == true;
+#endif
 
         private static List<ItemTemplate> All(Kind kind)
         {

@@ -1,6 +1,21 @@
 # Changelog
 
+## 1.2.1
+
+SPT 5.0:
+
+- Nothing changes in use. Both versions are built from the same code now.
+
+SPT 4.1:
+
+- Picking Original on something in your stash now also clears the look from its slot. Before, only the item was reset, so if you had hidden a helmet, the next one you put on was hidden too.
+- The Integrated menu says "No matches" when a search finds nothing, instead of showing an empty list.
+
 ## 1.2.0
+
+- Fika: other players see it when your looks change mid raid.
+
+SPT 5.0:
 
 - Works on SPT 5.0. The 4.1 version won't load there and this one won't load on 4.1.
 - The picker has "Apply to": this item, or this slot. A slot's look goes on whatever you put in it, in raid too. Loot a better helmet, put it on, and it gets the look if it fits. Take it off again and it looks like itself. This replaces "Looks follow" in F12.
@@ -8,7 +23,11 @@
 - The picker only offers looks of items you've examined, the rest are silhouettes. Press "Show all" to see and use those too.
 - Esc closes the picker and leaves the inventory open.
 - New mark on transmogged items. It's a violet outline now, or violet corners when the look comes from the slot. The old tag covered the top left corner.
-- Fika: other players see it when your looks change mid raid.
+
+SPT 4.1:
+
+- Looks stay with the slot in raid now. Loot a better helmet, put it on, and it gets the look your old one had, if it fits. Same for rigs, armor, gun parts and so on. Take it off again and it looks like itself.
+- One look for all magazines. Pick it on one and every magazine it fits gets it, including ones you loot. If you'd rather do them one by one, turn off "One look for all magazines" in F12.
 
 ## 1.1.1
 
