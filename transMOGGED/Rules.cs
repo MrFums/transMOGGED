@@ -384,7 +384,7 @@ namespace Transmogged
             return false;
         }
 
-        // every look the item can take. On SPT 5.0 also the undiscovered ones, the picker covers those.
+        // every look the item can take. Also the undiscovered ones, the picker covers those.
         public static List<ItemTemplate> Candidates(Item item)
         {
             Kind kind = KindOf(item);
@@ -392,7 +392,6 @@ namespace Transmogged
                 return new List<ItemTemplate>();
 
             string own = PathOf(item.Template) ?? "";
-#if SPT5
             // of items that look the same, one you've discovered stands for all
             var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var fitting = All(kind).Where(t => Fits(item, t) && !string.Equals(PathOf(t), own, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -405,12 +404,6 @@ namespace Transmogged
             return fitting
                 .Where(t => (!known.Contains(PathOf(t)) || Discovered(t)) && seen.Add(PathOf(t)))
                 .ToList();
-#else
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { own };
-            return All(kind)
-                .Where(t => Fits(item, t) && (!Plugin.ExaminedOnly.Value || Discovered(t)) && seen.Add(PathOf(t)))
-                .ToList();
-#endif
         }
 
         public static bool Discovered(ItemTemplate t) =>

@@ -80,13 +80,7 @@ namespace Transmogged
         internal static ConfigEntry<MenuStyle> Style;
         internal static ConfigEntry<IconMode> ItemIcons;
         internal static ConfigEntry<KeyboardShortcut> PeekKey;
-#if SPT5
         internal static ConfigEntry<bool> DiscoveredOnly;
-#else
-        internal static ConfigEntry<LooksFollow> Follow;
-        internal static ConfigEntry<bool> OneMagazine;
-        internal static ConfigEntry<bool> ExaminedOnly;
-#endif
 
         private static readonly Dictionary<Kind, ConfigEntry<bool>> Kinds = new Dictionary<Kind, ConfigEntry<bool>>();
         private static bool _patched;
@@ -115,14 +109,9 @@ namespace Transmogged
                 new ConfigDescription("In Fika raids, show the looks other players running transMOGGED picked for their gear.",
                     null, Order(90)));
             ShowBadge = Config.Bind("1. General", "Mark transmogged items", true,
-#if SPT5
                 new ConfigDescription("Show a violet mark on transmogged items in the inventory, including on other players' items when you loot or "
                     + "inspect them. An outline means the look is on that item, corners mean it comes from the slot or is on all magazines.",
                     null, Order(80)));
-#else
-                new ConfigDescription("Show a small violet tag with the barter arrows on transmogged items in the inventory, including on other "
-                    + "players' items when you loot or inspect them.", null, Order(80)));
-#endif
 
             Style = Config.Bind("1. General", "Menu style", MenuStyle.Integrated,
                 new ConfigDescription("Integrated: a Transmog line in the inspect window's stats and a picker that looks like "
@@ -134,24 +123,9 @@ namespace Transmogged
             PeekKey = Config.Bind("1. General", "Swap icons key", KeyboardShortcut.Empty,
                 new ConfigDescription("Hold this key in the inventory to see the other icon: the look when icons show the real item, "
                     + "or the real item when they show looks. Empty, so off, by default.", null, Order(74)));
-#if SPT5
             DiscoveredOnly = Config.Bind("1. General", "Discovered items only", true,
                 new ConfigDescription("Only offer looks of items your character has examined, the rest are silhouettes. This is what the look picker opens on, its Show all button shows the rest.",
                     null, Order(72)));
-#else
-            Follow = Config.Bind("1. General", "Looks follow", LooksFollow.Slot,
-                new ConfigDescription("Slot: a plain item put in an equipment slot or gun slot shows the look last used there, if it fits, for as "
-                    + "long as it's in that slot. Works in raids too, so a helmet you loot takes your helmet's look. "
-                    + "Item: a look stays on its one item, and replacements start plain. Either way, an item with its own look keeps it.",
-                    null, Order(73)));
-            OneMagazine = Config.Bind("1. General", "One look for all magazines", true,
-                new ConfigDescription("A look you pick for a magazine goes on every magazine you carry or own that it fits, also ones you loot "
-                    + "in a raid. Off: each magazine has its own look.", null, Order(73)));
-
-            ExaminedOnly = Config.Bind("1. General", "Examined items only", false,
-                new ConfigDescription("Only offer looks of items your character has examined. Looks you already picked stay on.",
-                    null, Order(72)));
-#endif
 
             BindKind("2. Weapon parts", Kind.Stock, true, 70);
             BindKind("2. Weapon parts", Kind.PistolGrip, true, 69);
@@ -190,17 +164,11 @@ namespace Transmogged
             ShowBadge.SettingChanged += (_, __) => Badges.Refresh();
             Style.SettingChanged += (_, __) => Card.MarkDirty();
             ItemIcons.SettingChanged += (_, __) => Badges.Refresh();
-#if SPT41
-            Follow.SettingChanged += (_, __) => Looks.Refresh();
-            OneMagazine.SettingChanged += (_, __) => Looks.Refresh();
-#endif
 
             Looks.Load();
-#if SPT5
-            Kept.Load(SlotLooksWereOff());
-#else
-            Kept.Load();
-#endif
+            Kept.Load(Old("Looks follow", LooksFollow.Slot) == LooksFollow.Item, !Old("One look for all magazines", true));
+            Old("Examined items only", false);
+            Config.Save();
 
             var harmony = new Harmony(Guid);
             try
@@ -216,9 +184,7 @@ namespace Transmogged
 
             Try("add Transmog to the item menu, saved looks still show", () => Menu.Apply(harmony));
             Try("hook the inspect window, it won't show the transmog line", () => Card.Apply(harmony));
-#if SPT5
             Try("keep Esc for the look picker, it closes the inventory too", () => Escape.Apply(harmony));
-#endif
             Try("hook item views, transmogged items won't be tagged", () => Badges.Apply(harmony));
             Try("hook item icons, they show the real item", () => Icons.Apply(harmony));
             Try("hook gear mods, a look without a spot for a mod leaves it off", () => Bones.Apply(harmony));
@@ -233,17 +199,14 @@ namespace Transmogged
             LoadFikaPart();
         }
 
-#if SPT5
-        // a setting up to 1.1.1. The look picker asks now.
-        private bool SlotLooksWereOff()
+        // a setting from an older version, read once and taken out of the file. The look picker asks now.
+        private T Old<T>(string key, T standard)
         {
-            ConfigEntry<LooksFollow> old = Config.Bind("1. General", "Looks follow", LooksFollow.Slot, "");
-            bool off = old.Value == LooksFollow.Item;
+            ConfigEntry<T> old = Config.Bind("1. General", key, standard, "");
+            T value = old.Value;
             Config.Remove(old.Definition);
-            Config.Save();
-            return off;
+            return value;
         }
-#endif
 
         internal static void Try(string what, Action action)
         {
@@ -310,9 +273,7 @@ namespace Transmogged
                 Card.Refresh();
                 Picker.Tick();
                 SpotlightPicker.Tick();
-#if SPT41
                 Kept.Tick();
-#endif
                 Sharing.Tick();
             }
             catch (Exception e)

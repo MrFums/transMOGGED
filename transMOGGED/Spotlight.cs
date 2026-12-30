@@ -400,13 +400,10 @@ namespace Transmogged
             GUILayout.BeginHorizontal(Size());
             GUILayout.Label("Search", Size(GUILayout.Width(50f)));
             _search = GUILayout.TextField(_search ?? "", Size(GUILayout.ExpandWidth(true)));
-            if (Choice.Covers)
-            {
-                if (GUILayout.Button("Discovered only", _choice.ShowAll ? _tile : _tileSelected, Size(GUILayout.Width(120f))))
-                    _choice.ShowAll = false;
-                if (GUILayout.Button("Show all", _choice.ShowAll ? _tileSelected : _tile, Size(GUILayout.Width(80f))))
-                    _choice.ShowAll = true;
-            }
+            if (GUILayout.Button("Discovered only", _choice.ShowAll ? _tile : _tileSelected, Size(GUILayout.Width(120f))))
+                _choice.ShowAll = false;
+            if (GUILayout.Button("Show all", _choice.ShowAll ? _tileSelected : _tile, Size(GUILayout.Width(80f))))
+                _choice.ShowAll = true;
             GUILayout.EndHorizontal();
             Filter();
 

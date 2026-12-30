@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace Transmogged
 {
-    // SPT 5.0: an outline when the look is on the item, corners when it comes from its slot or is on all magazines.
+    // An outline when the look is on the item, corners when it comes from its slot or is on all magazines.
     internal static partial class Badges
     {
         // how far in from an item's edge counts as on its mark, and how long the mouse has to stay there
@@ -19,8 +19,8 @@ namespace Transmogged
         private sealed class Fresh
         {
             public ItemView View;
-            public IntPtr Container;
-            public IntPtr Owner;
+            public Ref Container;
+            public Ref Owner;
             public float Next;
             public float Wait;
         }
@@ -38,11 +38,13 @@ namespace Transmogged
             Settling[Interop.Ptr(view)] = fresh;
         }
 
-        private static void Where(ItemView view, out IntPtr container, out IntPtr owner)
+        private static void Where(ItemView view, out Ref container, out Ref owner)
         {
             Item item = view.Item;
-            container = item?.CurrentAddress?.Container?.Pointer ?? IntPtr.Zero;
-            owner = item?.Owner?.Pointer ?? IntPtr.Zero;
+            var inside = item?.CurrentAddress?.Container;
+            var owned = item?.Owner;
+            container = inside == null ? default : Interop.Ptr(inside);
+            owner = owned == null ? default : Interop.Ptr(owned);
         }
 
         private static void Upkeep()
@@ -61,7 +63,7 @@ namespace Transmogged
                     break;
                 if (fresh.View != null)
                 {
-                    Where(fresh.View, out IntPtr container, out IntPtr owner);
+                    Where(fresh.View, out Ref container, out Ref owner);
                     if (container != fresh.Container || owner != fresh.Owner)
                     {
                         fresh.Container = container;

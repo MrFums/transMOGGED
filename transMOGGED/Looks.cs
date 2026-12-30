@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace Transmogged
 {
-    // where a look goes when you pick one, and which goes first, is in Looks.Spt5.cs and Looks.Spt41.cs
+    // where a look goes when you pick one, and which goes first, is in Looks.Pick.cs
     internal static partial class Looks
     {
         public const string Hidden = "hidden";
@@ -212,7 +212,6 @@ namespace Transmogged
     internal static partial class Kept
     {
         private const string MagazinesKey = "magazines";
-        // only 5.0 writes it, a 4.1 file has none
         private const string VersionKey = "version";
 
         private static readonly string FilePath = Store.PathOf("transMOGGED.kept.json");
@@ -221,16 +220,13 @@ namespace Transmogged
         private static Dictionary<string, string> _rules = new Dictionary<string, string>();
         private static List<string> _magazines = new List<string>();
 
-        public static bool Any => (_rules.Count > 0 && SlotsOn) || (_magazines.Count > 0 && MagazinesOn);
+        public static bool Any => _rules.Count > 0 || _magazines.Count > 0;
 
         // looks that anything you pick up in a raid could get
         public static IEnumerable<string> Templates()
         {
-            var looks = new HashSet<string>();
-            if (MagazinesOn)
-                looks.UnionWith(_magazines);
-            if (SlotsOn)
-                looks.UnionWith(_rules.Where(r => r.Key.StartsWith("gear/", StringComparison.Ordinal)).Select(r => r.Value));
+            var looks = new HashSet<string>(_magazines);
+            looks.UnionWith(_rules.Where(r => r.Key.StartsWith("gear/", StringComparison.Ordinal)).Select(r => r.Value));
             return looks;
         }
 
@@ -276,7 +272,7 @@ namespace Transmogged
         public static bool ForSlot(Item item, out string templateId)
         {
             templateId = null;
-            if (_rules.Count == 0 || !SlotsOn || Rules.KindOf(item) == Kind.None)
+            if (_rules.Count == 0 || Rules.KindOf(item) == Kind.None)
                 return false;
             string key = KeyFor(item);
             return key != null && _rules.TryGetValue(key, out templateId) && Rules.Shows(item, templateId);
@@ -286,7 +282,7 @@ namespace Transmogged
         public static bool ForMagazine(Item item, out string templateId)
         {
             templateId = null;
-            if (_magazines.Count == 0 || !MagazinesOn || Rules.KindOf(item) != Kind.Magazine)
+            if (_magazines.Count == 0 || Rules.KindOf(item) != Kind.Magazine)
                 return false;
             string own = item.StringTemplateId;
             foreach (string look in _magazines)

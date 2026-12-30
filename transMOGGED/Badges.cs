@@ -15,7 +15,7 @@ using UnityEngine;
 
 namespace Transmogged
 {
-    // the marks themselves are in Badges.Spt5.cs and Badges.Spt41.cs
+    // the marks themselves are in Badges.Marks.cs
     internal static partial class Badges
     {
         private const string BadgeName = "transMOGGED.Badge";

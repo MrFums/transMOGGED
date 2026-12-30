@@ -2,14 +2,20 @@
 
 ## 1.2.1
 
-SPT 5.0:
-
-- Nothing changes in use. Both versions are built from the same code now.
-
 SPT 4.1:
 
-- Picking Original on something in your stash now also clears the look from its slot. Before, only the item was reset, so if you had hidden a helmet, the next one you put on was hidden too.
-- The Integrated menu says "No matches" when a search finds nothing, instead of showing an empty list.
+- Added Apply to in the picker: this item, this slot or all magazines
+- Added silhouettes for looks of items you haven't examined, with a Show all button
+- Added a Discovered items only setting (General tab, on by default)
+- Added a No matches message when a search finds nothing (Integrated style)
+- Changed the violet tag to a violet outline, or violet corners when the look comes from the slot or is on all magazines
+- Changed Esc to close the picker and leave the inventory open
+- Fixed Original on a stash item not clearing the look from its slot
+- Removed the Looks follow, One look for all magazines and Examined items only settings, the picker does that now
+
+SPT 5.0:
+
+- Changed the version number to match 4.1, nothing else
 
 ## 1.2.0
 

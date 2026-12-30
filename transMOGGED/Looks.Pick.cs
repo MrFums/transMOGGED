@@ -5,7 +5,7 @@ using EFT.InventoryLogic;
 
 namespace Transmogged
 {
-    // SPT 5.0: you pick what a look goes on (see Choice). An item's own look goes before one for all magazines, and that
+    // You pick what a look goes on (see Choice). An item's own look goes before one for all magazines, and that
     // before the look of the slot it's in.
     internal static partial class Looks
     {
@@ -98,32 +98,69 @@ namespace Transmogged
             touched.Add(item.Id);
             Refresh(touched);
         }
+
+        // up to 1.2.0 on SPT 4.1 a look for all magazines went before a magazine's own look, so the old ones under it go
+        public static void DropCovered(IEnumerable<Item> magazines)
+        {
+            var touched = new List<string>();
+            foreach (Item magazine in magazines)
+            {
+                if (_own.ContainsKey(magazine.Id) && Kept.ForMagazine(magazine, out _) && _own.Remove(magazine.Id))
+                    touched.Add(magazine.Id);
+            }
+            if (touched.Count == 0)
+                return;
+            Recount();
+            Save();
+            Refresh(touched);
+        }
     }
 
     internal static partial class Kept
     {
         private const string Version = "2";
+        // read from an older file, but the magazines haven't been looked at yet: that takes your profile
+        private const string HalfWay = "1";
+        // SPT 4.1 up to 1.2.0: which item gave a slot its look
+        private const string FromKey = "from";
 
-        // they're picked one by one, so there's no setting to turn them off
-        private const bool SlotsOn = true;
-        private const bool MagazinesOn = true;
+        private static bool _oldMagazines;
 
-        public static void Load(bool slotLooksWereOff)
+        // the two settings are from older versions, where they were in F12
+        public static void Load(bool slotLooksWereOff, bool oneMagazineWasOff)
         {
             _rules = Store.Read(FilePath, "kept looks");
             if (_rules.Remove(MagazinesKey, out string magazines))
-                _magazines = magazines.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
-            if (_rules.Remove(VersionKey) || !Any)
+                _magazines = magazines.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+            _rules.Remove(FromKey);
+            if (_rules.Remove(VersionKey, out string version))
+            {
+                _oldMagazines = version == HalfWay;
                 return;
-            // turned off, 1.1.1 left the old ones in the file
+            }
+            if (!Any)
+                return;
+            // turned off, the old ones were left in the file
             if (slotLooksWereOff)
                 _rules.Clear();
+            if (oneMagazineWasOff)
+                _magazines.Clear();
+            _oldMagazines = _magazines.Count > 0;
+            Save();
+        }
+
+        public static void Tick()
+        {
+            if (!_oldMagazines || Menu.MyId == null || Menu.InRaid)
+                return;
+            _oldMagazines = false;
+            Looks.DropCovered(Menu.Magazines());
             Save();
         }
 
         private static void Save()
         {
-            var all = new Dictionary<string, string>(_rules) { [VersionKey] = Version };
+            var all = new Dictionary<string, string>(_rules) { [VersionKey] = _oldMagazines ? HalfWay : Version };
             if (_magazines.Count > 0)
                 all[MagazinesKey] = string.Join(",", _magazines);
             Store.Write(FilePath, all, "kept looks");

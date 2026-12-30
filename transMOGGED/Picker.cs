@@ -188,14 +188,11 @@ namespace Transmogged
 
             Image edge = Panel(b, "SearchEdge", CellEdge);
             Top(edge.rectTransform, 88f, 28f, 12f);
-            if (Choice.Covers)
-            {
-                const float discovered = 140f, all = 90f;
-                edge.rectTransform.offsetMax = new Vector2(-12f - discovered - all - TabGap - 6f, edge.rectTransform.offsetMax.y);
-                Tab(b, "DISCOVERED ONLY", new Vector2(1f, 1f), new Vector2(-12f - all - TabGap, -88f), discovered,
-                    () => !_choice.ShowAll, () => ShowAll(false));
-                Tab(b, "SHOW ALL", new Vector2(1f, 1f), new Vector2(-12f, -88f), all, () => _choice.ShowAll, () => ShowAll(true));
-            }
+            const float discovered = 140f, all = 90f;
+            edge.rectTransform.offsetMax = new Vector2(-12f - discovered - all - TabGap - 6f, edge.rectTransform.offsetMax.y);
+            Tab(b, "DISCOVERED ONLY", new Vector2(1f, 1f), new Vector2(-12f - all - TabGap, -88f), discovered,
+                () => !_choice.ShowAll, () => ShowAll(false));
+            Tab(b, "SHOW ALL", new Vector2(1f, 1f), new Vector2(-12f, -88f), all, () => _choice.ShowAll, () => ShowAll(true));
             Image field = Panel(edge.rectTransform, "Search", new Color32(8, 9, 9, 255));
             Stretch(field.rectTransform, 1f);
             Search(field.rectTransform);
@@ -461,7 +458,7 @@ namespace Transmogged
             }
             if (_count != null)
                 _count.text = total == 0 ? "" : _needle.Length > 0 ? $"{shown} OF {total} LOOKS"
-                    : Choice.Covers ? $"{discovered} OF {total} DISCOVERED" : $"{total} LOOKS";
+                    : $"{discovered} OF {total} DISCOVERED";
             if (_none != null)
                 _none.text = shown > 0 ? ""
                     : total == 0 ? "NOTHING ELSE FITS WHERE THIS SITS\n<size=12>Parts only take looks that could really go in the same slot, with room for everything mounted on them.</size>"

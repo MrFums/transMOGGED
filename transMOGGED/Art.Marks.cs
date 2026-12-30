@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Transmogged
 {
-    // SPT 5.0's marks
+    // the marks on transmogged items
     internal static partial class Art
     {
         private static Sprite _outline;
